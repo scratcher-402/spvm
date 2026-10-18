@@ -12,6 +12,8 @@
 #include "../include/cmd.h"
 #include "../include/parse.h"
 
+// TODO: add logging
+
 const char* op_names[] = {
 	"push",
 	"pop",
