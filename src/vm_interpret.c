@@ -16,7 +16,7 @@ void exec_file(const char* file_name) {
 
 	while (getline(&line, &line_length, file) != -1) {
 		const char* line_copy = line;
-		Instruction instr = parse_instruction(&line_copy, &err);
+		Instruction instr = parse_instruction(&line_copy, true, &err);
 
 		if (err) {
 			printf("Error while parsing: code %d, string pos %zu, line: \"%s\"\n", err, line_copy - line, line);
@@ -24,6 +24,10 @@ void exec_file(const char* file_name) {
 		}
 
 		printf("Got instruction: %d (%s)\n", instr.op, op_names[instr.op]);
+
+		for (unsigned int param = 0; param < op_param_cnts[instr.op]; param++) {
+			printf("    Param #%d: %d\n", param, instr.params[param]);
+		}
 	}
 
 	free(line);

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <stdbool.h>
 #include "cmd.h"
 
 extern const char* op_names[];
@@ -16,4 +17,4 @@ typedef enum {
 	PARSE_ERR_EXTRA_SYMBOLS
 } ParseError;
 
-Instruction parse_instruction(const char** strp, ParseError* err);
+Instruction parse_instruction(const char** strp, bool one_instr, ParseError* err);

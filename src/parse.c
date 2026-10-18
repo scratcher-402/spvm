@@ -131,7 +131,7 @@ static int read_param(const char** strp, ParseError* err) {
 	}
 }
 
-Instruction parse_instruction(const char** strp, ParseError* err) {
+Instruction parse_instruction(const char** strp, bool one_instr, ParseError* err) {
 	assert(strp != NULL);
 	assert(err != NULL);
 
@@ -148,6 +148,13 @@ Instruction parse_instruction(const char** strp, ParseError* err) {
 	}
 
 	string_seek(strp);
+
+	if (one_instr) {
+		if (**strp != '\0' && !isspace(**strp)) {
+			*err = PARSE_ERR_EXTRA_SYMBOLS;
+			return (Instruction){OP_HALT, {0}};
+		}
+	}
 
 	*err = PARSE_OK;
 	return instr;
