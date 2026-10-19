@@ -18,3 +18,5 @@ typedef enum {
 } ParseError;
 
 Instruction parse_instruction(const char** strp, bool one_instr, ParseError* err);
+void print_parsed_line(unsigned int line, Instruction ins);
+void print_parse_error(ParseError err, const char* str_begin, const char* str_pos);

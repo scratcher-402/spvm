@@ -23,15 +23,11 @@ void read_code_from_file(FILE* file, Instruction** code_ptr, size_t* code_size_p
 		Instruction instr = parse_instruction(&line_copy, true, &err);
 
 		if (err) {
-			printf("Error while parsing: code %d, string pos %zu, line: \"%s\"\n", err, line_copy - line, line);
+			print_parse_error(err, line, line_copy);
 			return;
 		}
 
-		printf("Got instruction: %d (%s)\n", instr.op, op_names[instr.op]);
-
-		for (unsigned int param = 0; param < op_param_cnts[instr.op]; param++) {
-			printf("    Param #%d: %d\n", param, instr.params[param]);
-		}
+		print_parsed_line(code_size, instr);
 
 		if (code_size == code_capacity) {
 			code_capacity *= 2;
@@ -49,13 +45,22 @@ void read_code_from_file(FILE* file, Instruction** code_ptr, size_t* code_size_p
 	return;
 }
 
-int main() {
-	const char* file_name = "/dev/stdin";
-
-	FILE* file = fopen(file_name, "r");
-	if (!file) {
-		puts("Failed to open file");
-		return errno;
+int main(int argc, const char** argv) {
+	FILE* file;
+	
+	if (argc <= 1) {
+		file = stdin;
+	} else if (argc == 2) {
+		file = fopen(argv[1], "r");
+		$errno;
+		
+		if (!file) {
+			$err("Failed to open source file %s.", argv[1]);
+			return debug_saved_errno;
+		}
+	} else {
+		$err("Unrecognized arguments.\nUsage: %s <source_file>", argv[0]);
+		return -1;
 	}
 
 	Instruction* code = NULL;
@@ -68,7 +73,7 @@ int main() {
 	vm_load_code(vm, code, code_size);
 
 	RuntimeError err = vm_run(vm);
-	printf("Program finished, code %d\n", err);
+	$info("Program finished, code %d", err);
 
 	vm_free(&vm);
 	free(code);

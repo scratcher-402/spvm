@@ -62,7 +62,7 @@ static RuntimeError op_sub_handler(VirtualMachine* vm) {
 	error = stack_pop(stk, &b);
 	if (error) return RUNTIME_ERR_STACK_EMPTY;
 
-	error = stack_push(stk, a - b);
+	error = stack_push(stk, b - a);
 	if (error) return RUNTIME_ERR_STACK_OVERFLOW;
 
 	return RUNTIME_OK;
@@ -98,7 +98,7 @@ static RuntimeError op_div_handler(VirtualMachine* vm) {
 
 	if (b == 0) return RUNTIME_ERR_ZERO_DIV;
 
-	error = stack_push(stk, a / b);
+	error = stack_push(stk, b / a);
 	if (error) return RUNTIME_ERR_STACK_OVERFLOW;
 
 	return RUNTIME_OK;
@@ -261,6 +261,7 @@ RuntimeError vm_run(VirtualMachine* vm) {
 	RuntimeError err;
 
 	while (vm->is_running) {
+		// stack_print_info(vm->stk);
 		err = exec_instruction(vm);
 		if (err) return err;
 	}
