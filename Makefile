@@ -1,10 +1,10 @@
 CC = gcc
 CFLAGS = -O2
 LDFLAGS = 
-TARGETS = vm_interpret
+TARGETS = vm_interpret vm_asm
 BIN_DIR = bin/
 OBJ_DIR = obj/
-SRCS = $(addprefix src/, cmd.c parse.c exec.c code.c)
+SRCS = $(addprefix src/, cmd.c parse.c exec.c code.c bin_format.c)
 OBJS = $(patsubst src/%.c, obj/%.o, $(SRCS))
 LIB_SRCS = $(addprefix lib/, spdebug.c)
 LIB_OBJS = $(patsubst lib/%.c, obj/%.o, $(LIB_SRCS))
