@@ -3,9 +3,6 @@
 #include <stdbool.h>
 #include "cmd.h"
 
-extern const char* op_names[];
-extern const unsigned int op_param_cnts[];
-
 typedef enum {
 	PARSE_OK = 0,
 	PARSE_ERR_EMPTY_STR,

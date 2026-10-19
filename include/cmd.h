@@ -30,3 +30,6 @@ typedef struct {
 	Operation op;
 	int params[4];
 } Instruction;
+
+extern const char* op_names[];
+extern const unsigned int op_param_cnts[];
