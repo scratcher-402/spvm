@@ -11,9 +11,10 @@
 #include "../lib/stack.h"
 
 typedef struct {
-	Instruction* code;
+	uint8_t* code;
 	size_t code_size;
 	size_t instr_ptr;
+	Instruction curr_instr;
 	Stack* stk;
 	bool is_running;
 } VirtualMachine;
@@ -29,7 +30,7 @@ typedef RuntimeError (*OperationFunc_t)(VirtualMachine* vm);
 
 void vm_new(VirtualMachine** vmptr);
 
-void vm_load_code(VirtualMachine* vm, Instruction* code, size_t code_size);
+void vm_load_code(VirtualMachine* vm, uint8_t* code, size_t code_size);
 
 RuntimeError vm_run(VirtualMachine* vm);
 

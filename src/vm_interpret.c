@@ -5,18 +5,15 @@
 #include "../include/cmd.h"
 #include "../include/parse.h"
 #include "../include/exec.h"
+#include "../include/code.h"
 
-// TODO: logging
-
-void read_code_from_file(FILE* file, Instruction** code_ptr, size_t* code_size_ptr) {
+void read_code_from_file(FILE* file, CodeContainer* cc) {
+	assert(cc != NULL);
 	// TODO: error handling
 	char* line = NULL;
 	size_t line_length = 0;
+	size_t line_number = 0;
 	ParseError err = PARSE_OK;
-
-	size_t code_size = 0;
-	size_t code_capacity = 32;
-	Instruction* code = calloc(code_capacity, sizeof(Instruction));
 
 	while (getline(&line, &line_length, file) != -1) {
 		const char* line_copy = line;
@@ -27,19 +24,11 @@ void read_code_from_file(FILE* file, Instruction** code_ptr, size_t* code_size_p
 			return;
 		}
 
-		print_parsed_line(code_size, instr);
+		print_parsed_line(line_number, instr);
 
-		if (code_size == code_capacity) {
-			code_capacity *= 2;
-			code = realloc(code, code_capacity * sizeof(Instruction));
-		}
-
-		code[code_size] = instr;
-		code_size++;
+		code_push_instr(cc, instr);
+		line_number++;
 	}
-
-	*code_ptr = code;
-	*code_size_ptr = code_size;
 
 	free(line);
 	return;
@@ -63,20 +52,19 @@ int main(int argc, const char** argv) {
 		return -1;
 	}
 
-	Instruction* code = NULL;
-	size_t code_size = 0;
+	CodeContainer cc = code_container_new(32);
 
-	read_code_from_file(file, &code, &code_size);
+	read_code_from_file(file, &cc);
 
 	VirtualMachine* vm = NULL;
 	vm_new(&vm);
-	vm_load_code(vm, code, code_size);
+	vm_load_code(vm, cc.code, cc.size);
 
 	RuntimeError err = vm_run(vm);
 	$info("Program finished, code %d", err);
 
 	vm_free(&vm);
-	free(code);
+	code_container_free(cc);
 	fclose(file);
 
 	return 0;

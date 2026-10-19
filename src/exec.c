@@ -2,12 +2,13 @@
 
 #include "../include/cmd.h"
 #include "../include/exec.h"
+#include "../include/code.h"
 
 #define SP_STACK_IMPLEMENTATION
 #include "../lib/stack.h"
 
 static inline Instruction get_vm_instr(VirtualMachine* vm) {
-	return vm->code[vm->instr_ptr];
+	return vm->curr_instr;
 }
 
 static RuntimeError op_push_handler(VirtualMachine* vm) {
@@ -212,8 +213,13 @@ static RuntimeError exec_instruction(VirtualMachine* vm) {
 	assert(vm != NULL);
 	assert(vm->is_running);
 
-	assert(vm->instr_ptr < vm->code_size);
-	Instruction instr = vm->code[vm->instr_ptr];
+	if (vm->instr_ptr >= vm->code_size) {
+		$xdi(*vm);
+		vm_halt(vm);
+		return RUNTIME_OK;
+	}
+	Instruction instr = code_fetch_instr(vm->code, vm->code_size, &vm->instr_ptr);
+	vm->curr_instr = instr;
 	Operation op = instr.op;
 
 	assert(op >= 0 && op < OPERATIONS_COUNT);
@@ -222,9 +228,7 @@ static RuntimeError exec_instruction(VirtualMachine* vm) {
 		vm_halt(vm);
 		return err;
 	}
-
-	vm->instr_ptr++;
-
+	
 	return RUNTIME_OK;
 }
 
@@ -242,7 +246,7 @@ void vm_new(VirtualMachine** vmptr) {
 	*vmptr = vm;
 }
 
-void vm_load_code(VirtualMachine* vm, Instruction* code, size_t code_size) {
+void vm_load_code(VirtualMachine* vm, uint8_t* code, size_t code_size) {
 	assert(vm != NULL);
 	assert(!vm->is_running);
 
