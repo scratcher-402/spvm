@@ -26,6 +26,8 @@ typedef enum {
 	RUNTIME_ERR_ZERO_DIV,
 } RuntimeError;
 
+extern const char* runtime_error_messages[];
+
 typedef RuntimeError (*OperationFunc_t)(VirtualMachine* vm);
 
 void vm_new(VirtualMachine** vmptr);

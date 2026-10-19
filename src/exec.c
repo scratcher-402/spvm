@@ -7,6 +7,13 @@
 #define SP_STACK_IMPLEMENTATION
 #include "../lib/stack.h"
 
+const char* runtime_error_messages[] = {
+	"Program executed successfully.",
+	"Stack overflow",
+	"No elements on stack",
+	"Can't divide by zero"
+};
+
 static inline Instruction get_vm_instr(VirtualMachine* vm) {
 	return vm->curr_instr;
 }
@@ -97,7 +104,7 @@ static RuntimeError op_div_handler(VirtualMachine* vm) {
 	error = stack_pop(stk, &b);
 	if (error) return RUNTIME_ERR_STACK_EMPTY;
 
-	if (b == 0) return RUNTIME_ERR_ZERO_DIV;
+	if (a == 0) return RUNTIME_ERR_ZERO_DIV;
 
 	error = stack_push(stk, b / a);
 	if (error) return RUNTIME_ERR_STACK_OVERFLOW;

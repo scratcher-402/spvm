@@ -48,15 +48,13 @@ int main(int argc, const char** argv) {
 
 	if (file_path) fclose(file);
 
-	$debug("Successfully read code from file.");
-
 	// Run the code
 	VirtualMachine* vm = NULL;
 	vm_new(&vm);
 	vm_load_code(vm, cc.code, cc.size);
 
 	RuntimeError err = vm_run(vm);
-	$info("Program finished, code %d", err);
+	if (err) $err("Error while running VM: %s", runtime_error_messages[err]);
 
 	vm_free(&vm);
 	code_container_free(cc);
