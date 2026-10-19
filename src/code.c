@@ -14,11 +14,14 @@ static int cc_prepare_space(CodeContainer* cc, size_t size) {
 
 	if (cc->capacity < cc->size + size) {
 		cc->capacity *= 2;
+		if (cc->capacity < cc->size + size) {
+			cc->capacity = cc->size + size;
+		}
 		cc->code = reallocarray(cc->code, cc->capacity, sizeof(uint8_t));
 		$errno;
 		if (!cc->code) {
 			$err("[code_push_instr] Could not reallocate code container");
-			return 1;
+			return -1;
 		}
 	}
 
@@ -28,7 +31,8 @@ static int cc_prepare_space(CodeContainer* cc, size_t size) {
 int code_push_instr(CodeContainer* cc, Instruction ins) {
 	assert(cc != NULL);
 
-	cc_prepare_space(cc, 1 + 4 * op_param_cnts[ins.op]);
+	int error = cc_prepare_space(cc, 1 + 4 * op_param_cnts[ins.op]);
+	if (error) return error;
 	
 	// Write opcode
 	cc->code[cc->size] = (uint8_t)ins.op;
@@ -39,6 +43,38 @@ int code_push_instr(CodeContainer* cc, Instruction ins) {
 		*(int*)(&cc->code[cc->size]) = ins.params[param];
 		cc->size += sizeof(int);
 	}
+}
+
+int code_push_data(CodeContainer* cc, uint8_t* data, size_t data_length) {
+	assert(cc != NULL);
+
+	int error = cc_prepare_space(cc, data_length);
+	if (error) return error;
+
+	memcpy(&cc->code[cc->size], data, data_length);
+	cc->size += data_length;
+
+	return 0;
+}
+
+#define BUFSIZE 4096
+
+int code_read_from_file(CodeContainer* cc, FILE* file) {
+	assert(cc != NULL);
+
+	uint8_t buf[BUFSIZE];
+	while (!feof(file)) {
+		size_t chunk_size = fread(&buf, sizeof(uint8_t), BUFSIZE, file);
+		if ($errno) {
+			$err("[code_read_from_file] Error while reading data from file");
+			return debug_saved_errno;
+		}
+
+		int error = code_push_data(cc, (uint8_t*)&buf, chunk_size);
+		if (error) return error;
+	}
+
+	return 0;
 }
 
 void code_container_free(CodeContainer cc) {

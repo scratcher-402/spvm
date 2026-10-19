@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <stdlib.h>
+#include <stdio.h>
 #include "../include/cmd.h"
 
 typedef struct {
@@ -16,3 +17,5 @@ CodeContainer code_container_new(size_t capacity);
 int code_push_instr(CodeContainer* cc, Instruction ins);
 void code_container_free(CodeContainer cc);
 Instruction code_fetch_instr(uint8_t* code, size_t code_size, size_t* instr_ptr);
+int code_push_data(CodeContainer* cc, uint8_t* data, size_t data_length);
+int code_read_from_file(CodeContainer* cc, FILE* file);

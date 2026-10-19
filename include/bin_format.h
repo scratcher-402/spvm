@@ -15,3 +15,5 @@ typedef struct {
 extern const uint8_t signature[8];
 
 BinaryFormatHeader bf_make_header(uint32_t code_size);
+
+int bf_check_header(BinaryFormatHeader* header);
