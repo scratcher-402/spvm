@@ -25,7 +25,6 @@ static inline void print_instruction(Instruction ins, size_t instr_ptr, bool tty
 		}
 		printf("\n");
 	} else {
-		printf("%08zu: ", instr_ptr);
 		printf("%s ", op_names[ins.op]);
 		for (unsigned int param = 0; param < op_param_cnts[ins.op]; param++) {
 			printf("%d ", ins.params[param]);

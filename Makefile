@@ -1,6 +1,6 @@
 CC = gcc
 CFLAGS = -O2
-LDFLAGS = 
+LDFLAGS = -flto
 TARGETS = vm_interpret vm_asm vm_run vm_disasm
 BIN_DIR = bin/
 OBJ_DIR = obj/
