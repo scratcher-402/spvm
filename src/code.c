@@ -81,11 +81,14 @@ void code_container_free(CodeContainer cc) {
 	free(cc.code);
 }
 
-Instruction code_fetch_instr(uint8_t* code, size_t code_size, size_t* instr_ptr) {
+Instruction code_fetch_instr(uint8_t* code, size_t code_size, size_t* instr_ptr, FetchError* err) {
 	assert(*instr_ptr < code_size);
 
 	Operation op = code[*instr_ptr];
-	assert(op <= OPERATIONS_COUNT);
+	if (op < 0 || op >= OPERATIONS_COUNT) {
+		*err = FETCH_ERR_OPCODE;
+		return (Instruction){OP_HALT, {0}};
+	}
 	*instr_ptr += 1;
 
 	Instruction ins;
@@ -96,6 +99,8 @@ Instruction code_fetch_instr(uint8_t* code, size_t code_size, size_t* instr_ptr)
 		ins.params[param] = *(int*)(&code[*instr_ptr]);
 		*instr_ptr += sizeof(int);
 	}
+
+	*err = FETCH_OK;
 
 	return ins;
 }

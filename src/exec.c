@@ -11,7 +11,8 @@ const char* runtime_error_messages[] = {
 	"Program executed successfully.",
 	"Stack overflow",
 	"No elements on stack",
-	"Can't divide by zero"
+	"Can't divide by zero",
+	"Unknown opcode"
 };
 
 static inline Instruction get_vm_instr(VirtualMachine* vm) {
@@ -225,7 +226,15 @@ static RuntimeError exec_instruction(VirtualMachine* vm) {
 		vm_halt(vm);
 		return RUNTIME_OK;
 	}
-	Instruction instr = code_fetch_instr(vm->code, vm->code_size, &vm->instr_ptr);
+
+	FetchError ferr = FETCH_OK;
+	Instruction instr = code_fetch_instr(vm->code, vm->code_size, &vm->instr_ptr, &ferr);
+	if (ferr == FETCH_ERR_OPCODE) {
+		vm_halt(vm);
+		return RUNTIME_ERR_UNKNOWN_OPCODE;
+	}
+	assert(!ferr);
+	
 	vm->curr_instr = instr;
 	Operation op = instr.op;
 

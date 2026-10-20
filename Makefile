@@ -1,7 +1,7 @@
 CC = gcc
 CFLAGS = -O2
 LDFLAGS = 
-TARGETS = vm_interpret vm_asm vm_run
+TARGETS = vm_interpret vm_asm vm_run vm_disasm
 BIN_DIR = bin/
 OBJ_DIR = obj/
 SRCS = $(addprefix src/, cmd.c parse.c exec.c code.c bin_format.c)
