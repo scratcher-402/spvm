@@ -19,6 +19,8 @@ void read_code_from_file(FILE* file, CodeContainer* cc) {
 		const char* line_copy = line;
 		Instruction instr = parse_instruction(&line_copy, true, &err);
 
+		if (err == PARSE_ERR_EMPTY_STR) continue;
+
 		if (err) {
 			print_parse_error(err, line, line_copy);
 			return;

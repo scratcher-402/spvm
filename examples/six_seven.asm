@@ -4,6 +4,7 @@ mul
 push 6
 push 7
 xor
+
 add
 push 3
 push 7

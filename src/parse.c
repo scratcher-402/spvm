@@ -6,14 +6,9 @@
 #include <stdlib.h>
 #include <limits.h>
 
-// for debug
-#include <stdio.h>
-
 #include "../include/cmd.h"
 #include "../include/parse.h"
 #include "../lib/spdebug.h"
-
-// TODO: add logging
 
 const char* parse_error_messages[] = {
 	"Parsed successfully",
