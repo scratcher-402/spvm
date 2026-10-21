@@ -1,9 +1,9 @@
-push 20
-push 30
-add
-push 8
-push 3
-sub
-div
-out
+mov rg1 20
+mov rg2 30
+add rg1 rg2
+mov rg3 8
+mov rg4 3
+sub rg3 rg4
+div rg1 rg3
+out rg1
 halt

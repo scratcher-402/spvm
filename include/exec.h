@@ -4,7 +4,7 @@
 #include <stdbool.h>
 
 // Set up stack library
-#define Stack_element_t int
+#define Stack_element_t int32_t
 #define SP_STACK_ALWAYS_VALIDATE
 #define STACK_ELEMENT_DEFAULT_VALUE 0
 #include "cmd.h"
@@ -15,6 +15,7 @@ typedef struct {
 	size_t code_size;
 	size_t instr_ptr;
 	Instruction curr_instr;
+	int32_t registers[REGISTERS_COUNT];
 	Stack* stk;
 	bool is_running;
 } VirtualMachine;
@@ -26,6 +27,9 @@ typedef enum {
 	RUNTIME_ERR_ZERO_DIV,
 	RUNTIME_ERR_UNKNOWN_OPCODE,
 	RUNTIME_ERR_MEMORY_ACCESS,
+	RUNTIME_ERR_INVALID_REGISTER,
+	RUNTIME_ERR_INVALID_PARAM_TYPE,
+	RUNTIME_ERR_SYSTEM,
 } RuntimeError;
 
 extern const char* runtime_error_messages[];

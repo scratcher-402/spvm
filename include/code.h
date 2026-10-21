@@ -17,6 +17,8 @@ typedef enum {
 	FETCH_OK,
 	FETCH_ERR_OPCODE,
 	FETCH_ERR_END_OF_CODE,
+	FETCH_ERR_INVALID_REGISTER,
+	FETCH_ERR_INVALID_PARAM_TYPE,
 } FetchError;
 
 CodeContainer code_container_new();

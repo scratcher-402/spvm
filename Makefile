@@ -1,7 +1,7 @@
 CC = gcc
-CFLAGS = -O2
-LDFLAGS =
-TARGETS = vm_asm vm_run vm_disasm
+CFLAGS = -O2 -fsanitize=address,undefined -g
+LDFLAGS = -fsanitize=address,undefined
+TARGETS = vm_asm vm_run # vm_disasm
 BIN_DIR = bin/
 OBJ_DIR = obj/
 SRCS = $(addprefix src/, cmd.c parse.c exec.c code.c bin_format.c)

@@ -2,6 +2,7 @@
 #include <stddef.h>
 #include <ctype.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include <string.h>
 #include <stdlib.h>
 #include <limits.h>
@@ -48,7 +49,7 @@ static Operation read_operation(const char** strp, ParseError* err) {
 
 	// Find matching instruction
 	for (unsigned int op = 0; op < OPERATIONS_COUNT; op++) {
-		if (strncmp(str, op_names[op], op_length) == 0) {
+		if (strlen(op_info[op].name) == op_length && strncmp(str, op_info[op].name, op_length) == 0) {
 			found = true;
 			opr = (Operation)op;
 		}
@@ -72,49 +73,78 @@ static Operation read_operation(const char** strp, ParseError* err) {
 	}
 }
 
-// TODO: use explisit sized types (int32_t)
-static int read_param(const char** strp, ParseError* err) {
+static int get_register(const char** strp) {
 	assert(strp != NULL);
-	assert(err != NULL);
+
+	const char* reg_begin = *strp;
+	assert(reg_begin != NULL);
+
+	const char* reg_end = *strp;
+	while (!isspace(*reg_end) && *reg_end != '\0') reg_end++;
+	size_t reg_length = reg_end - reg_begin;
+
+	for (int reg = 0; reg < REGISTERS_COUNT; reg++) {
+		if (strncmp(reg_begin, register_names[reg], reg_length) == 0) {
+			*strp += reg_length;
+			return reg;
+		}
+	}
+
+	return -1;
+}
+
+// TODO: add register suppport
+static ParseError read_param(const char** strp, Instruction* ins, unsigned int param_idx) {
+	assert(strp != NULL);
+	assert(ins != NULL);
 
 	string_seek(strp);
 		
-	if (**strp == '\0') {
-		*err = PARSE_ERR_UNEXPECTED_EOL;
-		return 0;
+	if (**strp == '\0') return PARSE_ERR_UNEXPECTED_EOL;
+
+	// Try to get a register
+	int reg = get_register(strp);
+
+	if (reg >= 0) {
+		if ((op_info[ins->op].param_flags[param_idx] & PARAM_REGISTER) == 0) {
+			$err("[read_param] Operation %s does not support header as param #%u", op_info[ins->op].name, param_idx);
+			return PARSE_ERR_INVALID_PARAM;
+		}
+
+		ins->param_types[param_idx] = PARAM_TYPE_REGISTER;
+		ins->params[param_idx] = reg;
+		return PARSE_OK;
 	}
 	
+	// Parameter is not a register, then it's a constant
+
 	char* end;
 
 	long param = strtol(*strp, &end, 10);
 
-	if (*strp == end) {
-		*err = PARSE_ERR_INVALID_PARAM;
-		return 0;
-	}
+	if (*strp == end) return PARSE_ERR_INVALID_PARAM;
 
 	*strp = end;
 	if (isspace(*end)) {
 		*strp += 1;
 
-		if (param < INT_MIN || param > INT_MAX) {
-			*err = PARSE_ERR_INVALID_PARAM;
-			return 0;
+		if (param < INT32_MIN || param > INT32_MAX) {
+			return PARSE_ERR_INVALID_PARAM;
 		} else {
-			*err = PARSE_OK;
-			return param;
+			ins->param_types[param_idx] = PARAM_TYPE_CONST;
+			ins->params[param_idx] = param;
+			return PARSE_OK;
 		}
 	} else {
-		*err = PARSE_ERR_EXPECTED_SPACE;
-		return param;
+		return PARSE_ERR_EXPECTED_SPACE;
 	}
 }
 
 void print_parsed_line(unsigned int line, Instruction ins) {
 	$raw;
-	$debug("Parsed line %4d: " COLOR_INFO "%s" COLOR_RESET, line, op_names[ins.op]);
+	$debug("Parsed line %4d: " COLOR_INFO "%s" COLOR_RESET, line, op_info[ins.op].name);
 
-	for (unsigned int param = 0; param < op_param_cnts[ins.op]; param++) {
+	for (unsigned int param = 0; param < op_info[ins.op].param_cnt; param++) {
 		$debug(COLOR_ERROR " %d" COLOR_RESET, ins.params[param]);
 	}
 
@@ -144,11 +174,11 @@ Instruction parse_instruction(const char** strp, bool one_instr, ParseError* err
 	Operation op = read_operation(strp, err);
 	if (*err) return DEFAULT_INSTRUCTION;
 	instr.op = op;
+	assert(op >= 0 && op < OPERATIONS_COUNT);
 
-	for (unsigned int param = 0; param < op_param_cnts[op]; param++) {
-		int param_value = read_param(strp, err);
+	for (unsigned int param = 0; param < op_info[op].param_cnt; param++) {
+		*err = read_param(strp, &instr, param);
 		if (*err) return DEFAULT_INSTRUCTION;
-		instr.params[param] = param_value;
 	}
 
 	string_seek(strp);

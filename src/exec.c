@@ -1,4 +1,6 @@
 #include <assert.h>
+#include <inttypes.h>
+#include <stdio.h>
 
 #include "../include/cmd.h"
 #include "../include/exec.h"
@@ -13,183 +15,217 @@ const char* runtime_error_messages[] = {
 	"No elements on stack",
 	"Can't divide by zero",
 	"Unknown opcode",
-	"Access to invalid memory address"
+	"Access to invalid memory address",
+	"Access to invalid register",
+	"Invalid parameter type",
+	"System error",
 };
+
+// TODO: perelopatit'
 
 static inline Instruction get_vm_instr(VirtualMachine* vm) {
 	return vm->curr_instr;
 }
 
-static RuntimeError op_push_handler(VirtualMachine* vm) {
-	Stack* stk = vm->stk;
-	Instruction ins = get_vm_instr(vm);
+static RuntimeError vm_get_param_value(VirtualMachine* vm, ParamType type, int32_t mark, int32_t* value) {
+	switch (type) {
+		case PARAM_TYPE_REGISTER:
+			uint8_t reg = mark;
+			if (reg < 0 || reg >= REGISTERS_COUNT) return RUNTIME_ERR_INVALID_REGISTER;
+			*value = vm->registers[reg];
+			break;
 
-	int error = stack_push(stk, ins.params[0]);
-	if (error) {
-		return RUNTIME_ERR_STACK_OVERFLOW;
+		case PARAM_TYPE_CONST:
+			*value = mark;
+			break;
+
+		default:
+			$err("[vm_get_param_value] Can't read parameter of this type");
+			return RUNTIME_ERR_INVALID_PARAM_TYPE;
 	}
+
+	return RUNTIME_OK;
+}
+
+static RuntimeError vm_set_value_by_param(VirtualMachine* vm, ParamType type, int32_t mark, int32_t value) {
+	switch (type) {
+		case PARAM_TYPE_REGISTER:
+			uint8_t reg = mark;
+			if (reg < 0 || reg >= REGISTERS_COUNT) {
+				$err("[vm_set_value_by_param] Invalid register ID: %" PRId8);
+				return RUNTIME_ERR_INVALID_REGISTER;
+			}
+			vm->registers[reg] = value;
+			break;
+
+		default:
+			$err("[vm_set_value_by_param] Can't write to parameter of this type");
+			return RUNTIME_ERR_INVALID_PARAM_TYPE;
+	}
+
+	return RUNTIME_OK;
+}
+
+static RuntimeError vm_move_data(VirtualMachine* vm, ParamType src_type, int32_t src, ParamType dest_type, int32_t dest, uint8_t size) {
+	assert(size == 1 || size == 2 || size == 4);
+
+	// $debug("move: (%d %d) <- (%d %d)", dest_type, dest, src_type, src);
+
+	int32_t src_value = 0;
+	RuntimeError err = vm_get_param_value(vm, src_type, src, &src_value);
+	if (err) return err;
+
+	int32_t dest_value = 0;
+	err = vm_get_param_value(vm, dest_type, dest, &dest_value);
+	if (err) return err;
+
+	switch (size) {
+		case 1:
+			*(int8_t*)&dest_value = src_value & 0xff;
+			break;
+
+		case 2:
+			*(int16_t*)&dest_value = src_value & 0xffff;
+			break;
+
+		case 4:
+			dest_value = src_value;
+			break;
+	}
+
+	err = vm_set_value_by_param(vm, dest_type, dest, dest_value);
+	if (err) return err;
+
+	return RUNTIME_OK;
+}
+
+#define PARAM_BY_INDEX(index) vm->curr_instr.param_types[index], vm->curr_instr.params[index]
+
+// Macro for typical binary operations
+#define DEFINE_BINARY_OP(name, op) \
+	static RuntimeError op_##name##_handler(VirtualMachine* vm) { \
+		RuntimeError err = RUNTIME_OK; \
+		int32_t a = 0, b = 0; \
+		\
+		err = vm_get_param_value(vm, PARAM_BY_INDEX(0), &a); \
+		if (err) return err; \
+		\
+		err = vm_get_param_value(vm, PARAM_BY_INDEX(1), &b); \
+		if (err) return err; \
+		\
+		err = vm_set_value_by_param(vm, PARAM_BY_INDEX(0), a op b); \
+		if (err) return err; \
+		\
+		return RUNTIME_OK; \
+	}
+
+DEFINE_BINARY_OP(add, +);
+DEFINE_BINARY_OP(sub, -);
+DEFINE_BINARY_OP(mul, *);
+
+DEFINE_BINARY_OP(and, &);
+DEFINE_BINARY_OP(or, |);
+DEFINE_BINARY_OP(xor, ^);
+
+static RuntimeError op_push_handler(VirtualMachine* vm) {
+	RuntimeError err = RUNTIME_OK;
+	int32_t val = 0;
+
+	err = vm_get_param_value(vm, PARAM_BY_INDEX(0), &val);
+	if (err) return err;
+
+	int serr = stack_push(vm->stk, val);
+	if (serr) return RUNTIME_ERR_STACK_OVERFLOW;
 
 	return RUNTIME_OK;
 }
 
 static RuntimeError op_pop_handler(VirtualMachine* vm) {
-	Stack* stk = vm->stk;
+	RuntimeError err = RUNTIME_OK;
+	int32_t val = 0;
 
-	int elem = 0;
-	int error = stack_pop(stk, &elem);
-	if (error) {
-		return RUNTIME_ERR_STACK_EMPTY;
-	}
+	int serr = stack_pop(vm->stk, &val);
+	if (serr) return RUNTIME_ERR_STACK_EMPTY;
 
-	return RUNTIME_OK;
-}
-
-static RuntimeError op_add_handler(VirtualMachine* vm) {
-	Stack* stk = vm->stk;
-
-	int a = 0, b = 0;
-	int error = 0;
-
-	error = stack_pop(stk, &a);
-	if (error) return RUNTIME_ERR_STACK_EMPTY;
-	error = stack_pop(stk, &b);
-	if (error) return RUNTIME_ERR_STACK_EMPTY;
-
-	error = stack_push(stk, a + b);
-	if (error) return RUNTIME_ERR_STACK_OVERFLOW;
-
-	return RUNTIME_OK;
-}
-
-static RuntimeError op_sub_handler(VirtualMachine* vm) {
-	Stack* stk = vm->stk;
-
-	int a = 0, b = 0;
-	int error = 0;
-
-	error = stack_pop(stk, &a);
-	if (error) return RUNTIME_ERR_STACK_EMPTY;
-	error = stack_pop(stk, &b);
-	if (error) return RUNTIME_ERR_STACK_EMPTY;
-
-	error = stack_push(stk, b - a);
-	if (error) return RUNTIME_ERR_STACK_OVERFLOW;
-
-	return RUNTIME_OK;
-}
-
-static RuntimeError op_mul_handler(VirtualMachine* vm) {
-	Stack* stk = vm->stk;
-
-	int a = 0, b = 0;
-	int error = 0;
-
-	error = stack_pop(stk, &a);
-	if (error) return RUNTIME_ERR_STACK_EMPTY;
-	error = stack_pop(stk, &b);
-	if (error) return RUNTIME_ERR_STACK_EMPTY;
-
-	error = stack_push(stk, a * b);
-	if (error) return RUNTIME_ERR_STACK_OVERFLOW;
-
-	return RUNTIME_OK;
-}
-
-static RuntimeError op_div_handler(VirtualMachine* vm) {
-	Stack* stk = vm->stk;
-
-	int a = 0, b = 0;
-	int error = 0;
-
-	error = stack_pop(stk, &a);
-	if (error) return RUNTIME_ERR_STACK_EMPTY;
-	error = stack_pop(stk, &b);
-	if (error) return RUNTIME_ERR_STACK_EMPTY;
-
-	if (a == 0) return RUNTIME_ERR_ZERO_DIV;
-
-	error = stack_push(stk, b / a);
-	if (error) return RUNTIME_ERR_STACK_OVERFLOW;
-
-	return RUNTIME_OK;
-}
-
-static RuntimeError op_and_handler(VirtualMachine* vm) {
-	Stack* stk = vm->stk;
-
-	int a = 0, b = 0;
-	int error = 0;
-
-	error = stack_pop(stk, &a);
-	if (error) return RUNTIME_ERR_STACK_EMPTY;
-	error = stack_pop(stk, &b);
-	if (error) return RUNTIME_ERR_STACK_EMPTY;
-
-	error = stack_push(stk, a & b);
-	if (error) return RUNTIME_ERR_STACK_OVERFLOW;
-
-	return RUNTIME_OK;
-}
-
-static RuntimeError op_or_handler(VirtualMachine* vm) {
-	Stack* stk = vm->stk;
-
-	int a = 0, b = 0;
-	int error = 0;
-
-	error = stack_pop(stk, &a);
-	if (error) return RUNTIME_ERR_STACK_EMPTY;
-	error = stack_pop(stk, &b);
-	if (error) return RUNTIME_ERR_STACK_EMPTY;
-
-	error = stack_push(stk, a | b);
-	if (error) return RUNTIME_ERR_STACK_OVERFLOW;
+	err = vm_set_value_by_param(vm, PARAM_BY_INDEX(0), val);
+	if (err) return err;
 
 	return RUNTIME_OK;
 }
 
 static RuntimeError op_rev_handler(VirtualMachine* vm) {
-	Stack* stk = vm->stk;
+	RuntimeError err = RUNTIME_OK;
+	int32_t val = 0;
 
-	int a = 0;
-	int error = 0;
+	err = vm_get_param_value(vm, PARAM_BY_INDEX(0), &val);
+	if (err) return err;
 
-	error = stack_pop(stk, &a);
-	if (error) return RUNTIME_ERR_STACK_EMPTY;
-
-	error = stack_push(stk, ~a);
-	if (error) return RUNTIME_ERR_STACK_OVERFLOW;
+	err = vm_set_value_by_param(vm, PARAM_BY_INDEX(0), ~val);
+	if (err) return err;
 
 	return RUNTIME_OK;
 }
 
-static RuntimeError op_xor_handler(VirtualMachine* vm) {
-	Stack* stk = vm->stk;
+static RuntimeError op_div_handler(VirtualMachine* vm) { \
+	RuntimeError err = RUNTIME_OK;
+	int32_t a = 0, b = 0;
 
-	int a = 0, b = 0;
-	int error = 0;
+	err = vm_get_param_value(vm, PARAM_BY_INDEX(0), &a);
+	if (err) return err;
 
-	error = stack_pop(stk, &a);
-	if (error) return RUNTIME_ERR_STACK_EMPTY;
-	error = stack_pop(stk, &b);
-	if (error) return RUNTIME_ERR_STACK_EMPTY;
+	err = vm_get_param_value(vm, PARAM_BY_INDEX(1), &b);
+	if (err) return err;
 
-	error = stack_push(stk, a ^ b);
-	if (error) return RUNTIME_ERR_STACK_OVERFLOW;
+	if (b == 0) return RUNTIME_ERR_ZERO_DIV;
+
+	err = vm_set_value_by_param(vm, PARAM_BY_INDEX(0), a / b);
+	if (err) return err;
+
+	return RUNTIME_OK;
+}
+
+static RuntimeError op_mov_handler(VirtualMachine* vm) {
+	return vm_move_data(vm, PARAM_BY_INDEX(1), PARAM_BY_INDEX(0), 4);
+}
+
+static RuntimeError op_movs_handler(VirtualMachine* vm) {
+	return vm_move_data(vm, PARAM_BY_INDEX(1), PARAM_BY_INDEX(0), 2);
+}
+
+static RuntimeError op_movc_handler(VirtualMachine* vm) {
+	return vm_move_data(vm, PARAM_BY_INDEX(1), PARAM_BY_INDEX(0), 1);
+}
+
+static RuntimeError op_inp_handler(VirtualMachine* vm) {
+	RuntimeError err = RUNTIME_OK;
+	int32_t num;
+
+	int count = scanf("%" SCNd32, &num);
+	$errno;
+	if (count != 1) {
+		$err("[op_inp_handler] Failed to input a number");
+		return RUNTIME_ERR_SYSTEM;
+	}
+
+	err = vm_set_value_by_param(vm, PARAM_BY_INDEX(0), num);
+	if (err) return err;
 
 	return RUNTIME_OK;
 }
 
 static RuntimeError op_out_handler(VirtualMachine* vm) {
-	Stack* stk = vm->stk;
+	RuntimeError err = RUNTIME_OK;
+	int32_t num;
 
-	int value = 0;
-	int error = 0;
+	err = vm_get_param_value(vm, PARAM_BY_INDEX(0), &num);
+	if (err) return err;
 
-	error = stack_pop(stk, &value);
-	if (error) return RUNTIME_ERR_STACK_EMPTY;
-
-	printf("%d\n", value);
+	int status = printf("%" PRId32 "\n", num);
+	$errno;
+	if (status < 0) {
+		$err("[op_inp_handler] Failed to print a number");
+		return RUNTIME_ERR_SYSTEM;
+	}
 
 	return RUNTIME_OK;
 }
@@ -213,6 +249,11 @@ static const OperationFunc_t operation_funcs[OPERATIONS_COUNT] = {
 	op_rev_handler,
 	op_xor_handler,
 
+	op_mov_handler,
+	op_movs_handler,
+	op_movc_handler,
+
+	op_inp_handler,
 	op_out_handler,
 
 	op_halt_handler,
@@ -279,13 +320,16 @@ RuntimeError vm_run(VirtualMachine* vm) {
 
 	if (vm->code_size == 0) return RUNTIME_OK;
 
+	// Reset state
 	vm->is_running = true;
 	vm->instr_ptr = 0;
+	memset(&vm->registers, 0, sizeof(int32_t) * REGISTERS_COUNT);
 
 	RuntimeError err;
 
 	while (vm->is_running) {
 		// stack_print_info(vm->stk);
+		// $debug("ip: %zu", vm->instr_ptr);
 		err = exec_instruction(vm);
 		if (err) return err;
 	}

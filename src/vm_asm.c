@@ -156,6 +156,8 @@ int main(int argc, const char** argv) {
 	err = read_and_compile_code(config.input_path, &cc);
 	if (err) return err;
 
+	$debug("code compiled, writing");
+
 	err = write_bin_code_to_file(config.output_path, &cc);
 	if (err) return err;
 

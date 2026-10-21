@@ -1,5 +1,10 @@
 push 10
 push 0
-div
-out
+
+pop rg1
+pop rg2
+
+div rg2 rg1
+
+out rg2
 halt
