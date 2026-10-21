@@ -16,9 +16,10 @@ typedef struct {
 typedef enum {
 	FETCH_OK,
 	FETCH_ERR_OPCODE,
+	FETCH_ERR_END_OF_CODE,
 } FetchError;
 
-CodeContainer code_container_new(size_t capacity);
+CodeContainer code_container_new();
 int code_push_instr(CodeContainer* cc, Instruction ins);
 void code_container_free(CodeContainer cc);
 Instruction code_fetch_instr(uint8_t* code, size_t code_size, size_t* instr_ptr, FetchError* err);

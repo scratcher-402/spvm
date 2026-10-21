@@ -1,7 +1,6 @@
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <errno.h>
 #include "../lib/spdebug.h"
 #include "../include/cmd.h"
 #include "../include/parse.h"
@@ -13,7 +12,7 @@ typedef struct {
 	const char* output_path;
 } CompileConfig;
 
-static int read_code_from_file(const char* file_path, CodeContainer* cc) {
+static int read_and_compile_code(const char* file_path, CodeContainer* cc) {
 	assert(cc != NULL);
 	
 	char* line = NULL;
@@ -33,6 +32,7 @@ static int read_code_from_file(const char* file_path, CodeContainer* cc) {
 		file = stdin;
 	}
 
+	// NOTE: getline ?
 	while (getline(&line, &line_length, file) != -1) {
 		const char* line_copy = line;
 		Instruction instr = parse_instruction(&line_copy, true, &err);
@@ -80,16 +80,16 @@ static int write_bin_code_to_file(const char* out_path, CodeContainer* cc) {
 
 	// Write header
 	BinaryFormatHeader header = bf_make_header(cc->size);
-	size_t bytes_written = fwrite(&header, sizeof(header), 1, file);
-	if (bytes_written != 1) {
+	size_t elements_written = fwrite(&header, sizeof(header), 1, file);
+	if (elements_written != 1) {
 		$errno;
 		$fatal("Error while writing header to output file");
 		return debug_saved_errno;
 	}
 
 	// Write code
-	bytes_written = fwrite(cc->code, 1, cc->size, file);
-	if (bytes_written != cc->size) {
+	elements_written = fwrite(cc->code, 1, cc->size, file);
+	if (elements_written != cc->size) {
 		$errno;
 		$fatal("Error while writing program code to output file");
 		return debug_saved_errno;
@@ -102,27 +102,14 @@ static int write_bin_code_to_file(const char* out_path, CodeContainer* cc) {
 	return 0;
 }
 
-static int assembler(CompileConfig* config) {
+static int parse_args(int argc, const char** argv, CompileConfig* config) {
 	assert(config != NULL);
-	
-	// Read and parse the code
-	CodeContainer cc = code_container_new(32);
-	int err = read_code_from_file(config->input_path, &cc);
-	if (err) return err;
-
-	// Write binary code to file
-	err = write_bin_code_to_file(config->output_path, &cc);
-	if (err) return err;
-
-	code_container_free(cc);
-	return 0;
-}
-
-int main(int argc, const char** argv) {
-	CompileConfig config = {NULL, NULL};
+	assert(argv != NULL);
+	assert(argc >= 0);
 
 	for (int i = 1; i < argc; i++) {
 		const char* arg = argv[i];
+		assert(arg != NULL);
 
 		if (strcmp(arg, "-i") == 0) {
 			// Input file path
@@ -132,8 +119,8 @@ int main(int argc, const char** argv) {
 			}
 
 			i += 1;
-			config.input_path = argv[i];
-			$debug("Input file path set to %s", config.input_path);
+			config->input_path = argv[i];
+			$debug("Input file path set to %s", config->input_path);
 		} else if (strcmp(arg, "-o") == 0) {
 			// Output file path
 			if (i == argc - 1) {
@@ -142,18 +129,37 @@ int main(int argc, const char** argv) {
 			}
 
 			i += 1;
-			config.output_path = argv[i];
-			$debug("Output file path set to %s.", config.output_path);
+			config->output_path = argv[i];
+			$debug("Output file path set to %s.", config->output_path);
 		} else if (strcmp(arg, "-h") == 0 || strcmp(arg, "--help") == 0) {
 			fprintf(stderr, "spvm assembler\n"
-							"Usage: %s <-i input_file> <-o output_file>\n"
-							"If input or output file path is not set, then stdin or stdout are used.\n", argv[0]);
-			return 0;
+			"Usage: %s <-i input_file> <-o output_file>\n"
+			"If input or output file path is not set, then stdin or stdout are used.\n", argv[0]);
+			exit(0);
 		} else {
 			$fatal("Invalid argument: \"%s\"", arg);
 			return 1;
 		}
 	}
 
-	return assembler(&config);
+	return 0;
+}
+
+int main(int argc, const char** argv) {
+	CompileConfig config = {NULL, NULL};
+
+	int err = parse_args(argc, argv, &config);
+	if (err) return err;
+
+	CodeContainer cc = code_container_new();
+
+	err = read_and_compile_code(config.input_path, &cc);
+	if (err) return err;
+
+	err = write_bin_code_to_file(config.output_path, &cc);
+	if (err) return err;
+
+	code_container_free(cc);
+
+	return 0;
 }

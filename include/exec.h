@@ -25,6 +25,7 @@ typedef enum {
 	RUNTIME_ERR_STACK_EMPTY,
 	RUNTIME_ERR_ZERO_DIV,
 	RUNTIME_ERR_UNKNOWN_OPCODE,
+	RUNTIME_ERR_MEMORY_ACCESS,
 } RuntimeError;
 
 extern const char* runtime_error_messages[];

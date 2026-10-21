@@ -40,15 +40,22 @@ static Operation read_operation(const char** strp, ParseError* err) {
 
 	Operation opr;
 	bool found = false;
+
+	// Find first space after operation name (that's where it ends)
+	const char* op_end = str;
+	while (!isspace(*op_end) && *op_end != '\0') op_end++;
+	size_t op_length = op_end - str;
+
+	// Find matching instruction
 	for (unsigned int op = 0; op < OPERATIONS_COUNT; op++) {
-		if (strncmp(str, op_names[op], strlen(op_names[op])) == 0) {
+		if (strncmp(str, op_names[op], op_length) == 0) {
 			found = true;
 			opr = (Operation)op;
 		}
 	}
 
 	if (found) {
-		*strp += strlen(op_names[opr]);
+		*strp += op_length;
 
 		if (**strp == '\0' || isspace(**strp)) {
 			*strp += 1;
@@ -65,6 +72,7 @@ static Operation read_operation(const char** strp, ParseError* err) {
 	}
 }
 
+// TODO: use explisit sized types (int32_t)
 static int read_param(const char** strp, ParseError* err) {
 	assert(strp != NULL);
 	assert(err != NULL);
@@ -86,7 +94,7 @@ static int read_param(const char** strp, ParseError* err) {
 	}
 
 	*strp = end;
-	if (*end == '\n' || isspace(*end)) {
+	if (isspace(*end)) {
 		*strp += 1;
 
 		if (param < INT_MIN || param > INT_MAX) {
@@ -131,15 +139,15 @@ Instruction parse_instruction(const char** strp, bool one_instr, ParseError* err
 	assert(strp != NULL);
 	assert(err != NULL);
 
-	Instruction instr = {OP_HALT, {0}};
+	Instruction instr = DEFAULT_INSTRUCTION;
 
 	Operation op = read_operation(strp, err);
-	if (*err) return (Instruction){OP_HALT, {0}};
+	if (*err) return DEFAULT_INSTRUCTION;
 	instr.op = op;
 
 	for (unsigned int param = 0; param < op_param_cnts[op]; param++) {
 		int param_value = read_param(strp, err);
-		if (*err) return (Instruction){OP_HALT, {0}};
+		if (*err) return DEFAULT_INSTRUCTION;
 		instr.params[param] = param_value;
 	}
 
@@ -148,7 +156,7 @@ Instruction parse_instruction(const char** strp, bool one_instr, ParseError* err
 	if (one_instr) {
 		if (**strp != '\0' && !isspace(**strp)) {
 			*err = PARSE_ERR_EXTRA_SYMBOLS;
-			return (Instruction){OP_HALT, {0}};
+			return DEFAULT_INSTRUCTION;
 		}
 	}
 

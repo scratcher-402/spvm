@@ -12,7 +12,8 @@ const char* runtime_error_messages[] = {
 	"Stack overflow",
 	"No elements on stack",
 	"Can't divide by zero",
-	"Unknown opcode"
+	"Unknown opcode",
+	"Access to invalid memory address"
 };
 
 static inline Instruction get_vm_instr(VirtualMachine* vm) {
@@ -224,13 +225,15 @@ static RuntimeError exec_instruction(VirtualMachine* vm) {
 	if (vm->instr_ptr >= vm->code_size) {
 		$xdi(*vm);
 		vm_halt(vm);
-		return RUNTIME_OK;
+		$err("[exec_instruction] Instruction pointer is outside the VM memory");
+		return RUNTIME_ERR_MEMORY_ACCESS;
 	}
 
 	FetchError ferr = FETCH_OK;
 	Instruction instr = code_fetch_instr(vm->code, vm->code_size, &vm->instr_ptr, &ferr);
 	if (ferr == FETCH_ERR_OPCODE) {
 		vm_halt(vm);
+		$err("[exec_instruction] Unknown opcode");
 		return RUNTIME_ERR_UNKNOWN_OPCODE;
 	}
 	assert(!ferr);
@@ -242,6 +245,7 @@ static RuntimeError exec_instruction(VirtualMachine* vm) {
 	RuntimeError err = operation_funcs[op](vm);
 	if (err) {
 		vm_halt(vm);
+		$err("[exec_instruction] Error in operation handler: %s", runtime_error_messages[err]);
 		return err;
 	}
 	

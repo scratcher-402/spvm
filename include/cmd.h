@@ -33,3 +33,5 @@ typedef struct {
 
 extern const char* op_names[];
 extern const unsigned int op_param_cnts[];
+
+extern const Instruction DEFAULT_INSTRUCTION;

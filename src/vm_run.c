@@ -1,9 +1,6 @@
 #include <assert.h>
 #include <stdio.h>
-#include <stdlib.h>
-#include <errno.h>
 #include "../lib/spdebug.h"
-#include "../include/cmd.h"
 #include "../include/exec.h"
 #include "../include/code.h"
 #include "../include/bin_format.h"
@@ -42,7 +39,7 @@ int main(int argc, const char** argv) {
 		return error;
 	}
 	
-	CodeContainer cc = code_container_new(32);
+	CodeContainer cc = code_container_new();
 
 	code_read_from_file(&cc, file);
 

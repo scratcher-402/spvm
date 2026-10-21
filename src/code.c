@@ -1,12 +1,14 @@
 #include "../include/code.h"
 #include "../lib/spdebug.h"
 
-CodeContainer code_container_new(size_t capacity) {
-	if (capacity < 32) capacity = 32;
+CodeContainer code_container_new() {
+	size_t capacity = 32;
 
 	uint8_t* code = calloc(capacity, sizeof(uint8_t));
 
-	return (CodeContainer){code, 0, capacity};
+	return (CodeContainer){.code = code,
+						   .size = 0,
+						   .capacity = capacity};
 }
 
 static int cc_prepare_space(CodeContainer* cc, size_t size) {
@@ -65,7 +67,8 @@ int code_read_from_file(CodeContainer* cc, FILE* file) {
 	uint8_t buf[BUFSIZE];
 	while (!feof(file)) {
 		size_t chunk_size = fread(&buf, sizeof(uint8_t), BUFSIZE, file);
-		if ($errno) {
+		if (ferror(file)) {
+			$errno;
 			$err("[code_read_from_file] Error while reading data from file");
 			return debug_saved_errno;
 		}
@@ -87,7 +90,7 @@ Instruction code_fetch_instr(uint8_t* code, size_t code_size, size_t* instr_ptr,
 	Operation op = code[*instr_ptr];
 	if (op < 0 || op >= OPERATIONS_COUNT) {
 		*err = FETCH_ERR_OPCODE;
-		return (Instruction){OP_HALT, {0}};
+		return DEFAULT_INSTRUCTION;
 	}
 	*instr_ptr += 1;
 
@@ -95,7 +98,11 @@ Instruction code_fetch_instr(uint8_t* code, size_t code_size, size_t* instr_ptr,
 	ins.op = op;
 	
 	for (unsigned int param = 0; param < op_param_cnts[op]; param++) {
-		assert(*instr_ptr + 4 < code_size);
+		if(*instr_ptr + 4 >= code_size) {
+			$err("[code_fetch_instr] Unexpected end of code while fetching parameter #%u for instruction %s", param, op_names[op]);
+			*err = FETCH_ERR_END_OF_CODE;
+			return DEFAULT_INSTRUCTION;
+		}
 		ins.params[param] = *(int*)(&code[*instr_ptr]);
 		*instr_ptr += sizeof(int);
 	}

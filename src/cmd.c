@@ -37,3 +37,6 @@ const unsigned int op_param_cnts[] = {
 
 	0 // halt
 };
+
+const Instruction DEFAULT_INSTRUCTION = {.op = OP_HALT,
+										 .params = {0}};
