@@ -45,6 +45,12 @@ int main(int argc, const char** argv) {
 
 	if (file_path) fclose(file);
 
+	// Check code size
+	if (cc.size != header.code_size) {
+		$fatal("Incorrect code size. Code size in header: %zu, code size in file: %u.", cc.size, header.code_size);
+		return -1;
+	}
+
 	// Run the code
 	VirtualMachine* vm = NULL;
 	vm_new(&vm);
