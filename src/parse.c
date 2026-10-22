@@ -9,6 +9,7 @@
 
 #include "../include/cmd.h"
 #include "../include/parse.h"
+#include "../include/code.h"
 #include "../lib/spdebug.h"
 
 const char* parse_error_messages[] = {
@@ -19,20 +20,24 @@ const char* parse_error_messages[] = {
 	"Invalid parameter",
 	"Parameter out of 32-bit signed integer range",
 	"Unexpected end of line",
-	"Unexpected extra symbols found"
+	"Unexpected extra symbols found",
+	"Invalid token",
+	"Parameter is not a number",
+	"Parameter is not an instruction",
+	"Error in code container",
 };
 
+#define not_line_end(c) ((c) != '\0' && (c) != '#')
+
 static inline void string_seek(const char** strp) {
-	while (**strp != '\0' && isspace(**strp)) (*strp)++;
+	while (not_line_end(**strp) && isspace(**strp)) (*strp)++;
 }
 
-static Operation read_operation(const char** strp, ParseError* err) {
+static Operation get_operation(const char** strp, ParseError* err) {
 	assert(strp != NULL);
 	assert(err != NULL);
-
-	string_seek(strp);
 	
-	if (**strp == '\0') {
+	if (!not_line_end(**strp)) {
 		*err = PARSE_ERR_EMPTY_STR;
 		return OP_HALT;
 	}
@@ -44,7 +49,7 @@ static Operation read_operation(const char** strp, ParseError* err) {
 
 	// Find first space after operation name (that's where it ends)
 	const char* op_end = str;
-	while (!isspace(*op_end) && *op_end != '\0') op_end++;
+	while (!isspace(*op_end) && not_line_end(*op_end)) op_end++;
 	size_t op_length = op_end - str;
 
 	// Find matching instruction
@@ -58,7 +63,7 @@ static Operation read_operation(const char** strp, ParseError* err) {
 	if (found) {
 		*strp += op_length;
 
-		if (**strp == '\0' || isspace(**strp)) {
+		if (not_line_end(**strp) || isspace(**strp)) {
 			*strp += 1;
 
 			*err = PARSE_OK;
@@ -80,7 +85,7 @@ static int get_register(const char** strp) {
 	assert(reg_begin != NULL);
 
 	const char* reg_end = *strp;
-	while (!isspace(*reg_end) && *reg_end != '\0') reg_end++;
+	while (!isspace(*reg_end) && not_line_end(*reg_end)) reg_end++;
 	size_t reg_length = reg_end - reg_begin;
 
 	for (int reg = 0; reg < REGISTERS_COUNT; reg++) {
@@ -93,51 +98,115 @@ static int get_register(const char** strp) {
 	return -1;
 }
 
-// TODO: add register suppport
-static ParseError read_param(const char** strp, Instruction* ins, unsigned int param_idx) {
+static int32_t get_const(const char** strp, ParseError* err) {
 	assert(strp != NULL);
-	assert(ins != NULL);
-
-	string_seek(strp);
-		
-	if (**strp == '\0') return PARSE_ERR_UNEXPECTED_EOL;
-
-	// Try to get a register
-	int reg = get_register(strp);
-
-	if (reg >= 0) {
-		if ((op_info[ins->op].param_flags[param_idx] & PARAM_REGISTER) == 0) {
-			$err("[read_param] Operation %s does not support header as param #%u", op_info[ins->op].name, param_idx);
-			return PARSE_ERR_INVALID_PARAM;
-		}
-
-		ins->param_types[param_idx] = PARAM_TYPE_REGISTER;
-		ins->params[param_idx] = reg;
-		return PARSE_OK;
-	}
-	
-	// Parameter is not a register, then it's a constant
+	assert(err != NULL);
 
 	char* end;
 
 	long param = strtol(*strp, &end, 10);
 
-	if (*strp == end) return PARSE_ERR_INVALID_PARAM;
+	if (*strp == end) {
+		*err = PARSE_ERR_NOT_NUMERIC;
+		return 0;
+	}
 
+	const char* backup = *strp;
 	*strp = end;
-	if (isspace(*end)) {
-		*strp += 1;
 
+	if (isspace(*end)) {
 		if (param < INT32_MIN || param > INT32_MAX) {
-			return PARSE_ERR_INVALID_PARAM;
+			*err = PARSE_ERR_INVALID_PARAM;
+			return 0;
 		} else {
-			ins->param_types[param_idx] = PARAM_TYPE_CONST;
-			ins->params[param_idx] = param;
-			return PARSE_OK;
+			*err = PARSE_OK;
+			return param;
 		}
 	} else {
-		return PARSE_ERR_EXPECTED_SPACE;
+		*strp = backup;
+		*err = PARSE_ERR_NOT_NUMERIC;
+		return 0;
 	}
+}
+
+static ParseError get_token(const char** strp, TokenType* type, int32_t* mark) {
+	assert(strp != NULL);
+	assert(type != NULL);
+	assert(mark != NULL);
+
+	ParseError err;
+
+	string_seek(strp);
+	if (**strp == '\0') return PARSE_ERR_UNEXPECTED_EOL;
+
+	// Try register
+	int reg = get_register(strp);
+	if (reg >= 0) {
+		*type = TOKEN_TYPE_REGISTER;
+		*mark = reg;
+		return PARSE_OK;
+	}
+
+	// Try operation
+	Operation op = get_operation(strp, &err);
+	if (err == PARSE_OK) {
+		*type = TOKEN_TYPE_OPERATION;
+		*mark = op;
+		return PARSE_OK;
+	} else if (err != PARSE_ERR_UNKNOWN_OP) {
+		return err;
+	}
+
+	// Try const
+	int32_t value = get_const(strp, &err);
+	if (err == PARSE_OK) {
+		*type = TOKEN_TYPE_CONST;
+		*mark = value;
+		return PARSE_OK;
+	} else if (err != PARSE_ERR_NOT_NUMERIC) {
+		return err;
+	}
+
+	return PARSE_ERR_INVALID_TOKEN;
+}
+
+static ParseError read_param(const char** strp, Instruction* ins, unsigned int param_idx) {
+	assert(strp != NULL);
+	assert(ins != NULL);
+
+	TokenType type;
+	int32_t param = 67;
+
+	ParseError err = get_token(strp, &type, &param);
+	if (err) return err;
+
+	switch (type) {
+		case TOKEN_TYPE_REGISTER:
+			if ((op_info[ins->op].param_flags[param_idx] & PARAM_REGISTER) == 0) {
+				$err("[read_param] Instruction %s can't take a register as parameter #%u", op_info[ins->op].name, param_idx);
+				return PARSE_ERR_INVALID_PARAM;
+			}
+
+			ins->param_types[param_idx] = PARAM_TYPE_REGISTER;
+			ins->params[param_idx] = param;
+			break;
+
+		case TOKEN_TYPE_CONST:
+			if ((op_info[ins->op].param_flags[param_idx] & PARAM_CONST) == 0) {
+				$err("[read_param] Instruction %s can't take a numeric constant as parameter #%u", op_info[ins->op].name, param_idx);
+				return PARSE_ERR_INVALID_PARAM;
+			}
+
+			ins->param_types[param_idx] = PARAM_TYPE_CONST;
+			ins->params[param_idx] = param;
+			break;
+
+		default:
+			$err("[read_param] Expected a register or numeric constant");
+			return PARSE_ERR_INVALID_PARAM;
+	}
+
+	return PARSE_OK;
 }
 
 void print_parsed_line(unsigned int line, Instruction ins) {
@@ -171,7 +240,22 @@ Instruction parse_instruction(const char** strp, bool one_instr, ParseError* err
 
 	Instruction instr = DEFAULT_INSTRUCTION;
 
-	Operation op = read_operation(strp, err);
+	int32_t _op;
+	TokenType type;
+	*err = get_token(strp, &type, &_op);
+	if (*err == PARSE_ERR_UNEXPECTED_EOL) {
+		*err = PARSE_ERR_NOT_AN_INSTRUCTION;
+		return instr;
+	}
+	if (*err) return instr;
+
+	if (type != TOKEN_TYPE_OPERATION) {
+		*err = PARSE_ERR_NOT_AN_INSTRUCTION;
+		return instr;
+	}
+
+	Operation op = _op;
+
 	if (*err) return DEFAULT_INSTRUCTION;
 	instr.op = op;
 	assert(op >= 0 && op < OPERATIONS_COUNT);
@@ -184,7 +268,7 @@ Instruction parse_instruction(const char** strp, bool one_instr, ParseError* err
 	string_seek(strp);
 
 	if (one_instr) {
-		if (**strp != '\0' && !isspace(**strp)) {
+		if (not_line_end(**strp) && !isspace(**strp)) {
 			*err = PARSE_ERR_EXTRA_SYMBOLS;
 			return DEFAULT_INSTRUCTION;
 		}
@@ -192,4 +276,32 @@ Instruction parse_instruction(const char** strp, bool one_instr, ParseError* err
 
 	*err = PARSE_OK;
 	return instr;
+}
+
+ParseError compile_line(const char** linep, size_t line_number, CodeContainer* cc) {
+	ParseError err;
+
+	Instruction ins = parse_instruction(linep, true, &err);
+	if (err == PARSE_ERR_NOT_AN_INSTRUCTION) {
+		string_seek(linep);
+		if (not_line_end(**linep)) {
+			$err("[compile_line] Unrecognised token found on line #%zu", line_number);
+			return PARSE_ERR_INVALID_TOKEN;
+		}
+
+		// else - empty string
+		return PARSE_OK;
+	} else if (err) {
+		return err;
+	}
+
+	int status = code_push_instr(cc, ins);
+	if (status != 0) {
+		$err("[compile_line] Error adding instruction to code container. Error code: %d", status);
+		return PARSE_ERR_CONTAINER;
+	}
+
+	print_parsed_line(line_number, ins);
+
+	return PARSE_OK;
 }

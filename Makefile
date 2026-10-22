@@ -1,6 +1,15 @@
+BUILD_TYPE ?= release
+
 CC = gcc
-CFLAGS = -O2 -fsanitize=address,undefined -g
-LDFLAGS = -fsanitize=address,undefined
+ifeq ($(BUILD_TYPE), debug)
+	CFLAGS = -fsanitize=address,undefined -g
+	LDFLAGS = -fsanitize=address,undefined -g
+else ifeq($(BUILD_TYPE), release)
+	CFLAGS = -O2
+	LDFLAGS =
+else
+	$(error Unknown BUILD_TYPE: $(BUILD_TYPE))
+endif
 TARGETS = vm_asm vm_run vm_disasm
 BIN_DIR = bin/
 OBJ_DIR = obj/

@@ -2,7 +2,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "../lib/spdebug.h"
-#include "../include/cmd.h"
 #include "../include/parse.h"
 #include "../include/code.h"
 #include "../include/bin_format.h"
@@ -35,18 +34,12 @@ static int read_and_compile_code(const char* file_path, CodeContainer* cc) {
 	// NOTE: getline ?
 	while (getline(&line, &line_length, file) != -1) {
 		const char* line_copy = line;
-		Instruction instr = parse_instruction(&line_copy, true, &err);
-
-		if (err == PARSE_ERR_EMPTY_STR) continue;
-
+		err = compile_line(&line_copy, line_number, cc);
 		if (err) {
 			print_parse_error(err, line, line_copy);
-			return -1;
+			return 1;
 		}
 
-		print_parsed_line(line_number, instr);
-
-		code_push_instr(cc, instr);
 		line_number++;
 	}
 

@@ -2,6 +2,14 @@
 
 #include <stdbool.h>
 #include "cmd.h"
+#include "code.h"
+
+typedef enum {
+	TOKEN_TYPE_REGISTER,
+	TOKEN_TYPE_MARK,
+	TOKEN_TYPE_CONST,
+	TOKEN_TYPE_OPERATION,
+} TokenType;
 
 typedef enum {
 	PARSE_OK = 0,
@@ -11,9 +19,15 @@ typedef enum {
 	PARSE_ERR_INVALID_PARAM,
 	PARSE_ERR_PARAM_OUT_OF_RANGE,
 	PARSE_ERR_UNEXPECTED_EOL,
-	PARSE_ERR_EXTRA_SYMBOLS
+	PARSE_ERR_EXTRA_SYMBOLS,
+	PARSE_ERR_INVALID_TOKEN,
+	PARSE_ERR_NOT_NUMERIC,
+	PARSE_ERR_NOT_AN_INSTRUCTION,
+	PARSE_ERR_CONTAINER,
 } ParseError;
 
 Instruction parse_instruction(const char** strp, bool one_instr, ParseError* err);
 void print_parsed_line(unsigned int line, Instruction ins);
 void print_parse_error(ParseError err, const char* str_begin, const char* str_pos);
+
+ParseError compile_line(const char** linep, size_t line_number, CodeContainer* cc);

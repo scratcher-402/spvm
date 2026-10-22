@@ -11,21 +11,22 @@
 
 #define DA_COLOR_IP "\e[32m"
 #define DA_COLOR_OP "\e[1;33m"
-#define DA_COLOR_PARAM "\e[1;31m"
+#define DA_COLOR_REGISTER "\e[1;31m"
+#define DA_COLOR_CONST "\e[1m"
 
 static inline void print_param(Instruction ins, bool tty, unsigned int param_idx) {
 	ParamType type = ins.param_types[param_idx];
 	int32_t mark = ins.params[param_idx];
 
-	if (tty) printf(DA_COLOR_PARAM);
-
 	switch (type) {
 		case PARAM_TYPE_CONST:
+			if (tty) printf(DA_COLOR_CONST);
 			printf("%" PRId32, mark);
 			break;
 
 		case PARAM_TYPE_REGISTER:
 			assert(mark >= 0 && mark < REGISTERS_COUNT);
+			if (tty) printf(DA_COLOR_REGISTER);
 			printf("%s", register_names[mark]);
 			break;
 
