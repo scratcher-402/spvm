@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <inttypes.h>
 #include "../lib/spdebug.h"
 #include "../include/cmd.h"
 #include "../include/code.h"
@@ -12,23 +13,49 @@
 #define DA_COLOR_OP "\e[1;33m"
 #define DA_COLOR_PARAM "\e[1;31m"
 
+static inline void print_param(Instruction ins, bool tty, unsigned int param_idx) {
+	ParamType type = ins.param_types[param_idx];
+	int32_t mark = ins.params[param_idx];
+
+	if (tty) printf(DA_COLOR_PARAM);
+
+	switch (type) {
+		case PARAM_TYPE_CONST:
+			printf("%" PRId32, mark);
+			break;
+
+		case PARAM_TYPE_REGISTER:
+			assert(mark >= 0 && mark < REGISTERS_COUNT);
+			printf("%s", register_names[mark]);
+			break;
+
+		default:
+			$err("[print_param] Invalid param type");
+			abort();
+	}
+
+	if (tty) printf(COLOR_RESET);
+
+	printf(" ");
+}
+
 static inline void print_instruction(Instruction ins, size_t instr_ptr, bool tty) {
 	assert(ins.op >= 0 && ins.op < OPERATIONS_COUNT);
 	
 	if (tty) {
 		printf(DA_COLOR_IP "%08zu:" COLOR_RESET " ", instr_ptr);
-		printf(DA_COLOR_OP "%s" COLOR_RESET " ", op_names[ins.op]);
-		for (unsigned int param = 0; param < op_param_cnts[ins.op]; param++) {
-			printf(DA_COLOR_PARAM "%d" COLOR_RESET " ", ins.params[param]);
+		printf(DA_COLOR_OP "%s" COLOR_RESET " ", op_info[ins.op].name);
+		for (unsigned int param = 0; param < op_info[ins.op].param_cnt; param++) {
+			print_param(ins, tty, param);
 		}
-		printf("\n");
 	} else {
-		printf("%s ", op_names[ins.op]);
-		for (unsigned int param = 0; param < op_param_cnts[ins.op]; param++) {
-			printf("%d ", ins.params[param]);
+		printf("%s ", op_info[ins.op].name);
+		for (unsigned int param = 0; param < op_info[ins.op].param_cnt; param++) {
+			print_param(ins, tty, param);
 		}
-		printf("\n");
 	}
+
+	printf("\n");
 }
 
 static int disasm_code(CodeContainer* cc) {
