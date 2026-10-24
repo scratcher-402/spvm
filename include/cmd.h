@@ -12,17 +12,29 @@ typedef enum {
 	OP_SUB,
 	OP_MUL,
 	OP_DIV,
+	OP_CMP,
 
 	// Bitwise operations
 	OP_AND,
 	OP_OR,
 	OP_REV,
 	OP_XOR,
+	OP_SHL,
+	OP_SHR,
 
 	// Memory manipulation
 	OP_MOV,
 	OP_MOVS,
 	OP_MOVC,
+
+	// Jumps
+	OP_JMP,
+	OP_JE,
+	OP_JNE,
+	OP_JG,
+	OP_JL,
+	OP_JGE,
+	OP_JLE,
 
 	// Input and output
 	OP_INP,
@@ -32,7 +44,7 @@ typedef enum {
 	OP_HALT
 } Operation;
 
-#define OPERATIONS_COUNT 16
+#define OPERATIONS_COUNT 26
 
 typedef enum {
 	PARAM_TYPE_NONE = 0,
@@ -63,7 +75,7 @@ extern const OperationInfo op_info[OPERATIONS_COUNT];
 extern const Instruction DEFAULT_INSTRUCTION;
 
 // Registers
-#define REGISTERS_COUNT 12
+#define REGISTERS_COUNT 14
 
 typedef enum {
 	REG_RG1 = 0,
@@ -78,6 +90,8 @@ typedef enum {
 	REG_RF5,
 	REG_RFR,
 	REG_RZV,
+	REG_RJMP,
+	REG_RSS,
 } Register;
 
 extern const char* register_names[REGISTERS_COUNT];

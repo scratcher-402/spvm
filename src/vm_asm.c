@@ -5,42 +5,51 @@
 #include "../include/parse.h"
 #include "../include/code.h"
 #include "../include/bin_format.h"
+#include "../include/readfile.h"
 
 typedef struct {
 	const char* input_path;
 	const char* output_path;
 } CompileConfig;
 
-static int read_and_compile_code(const char* file_path, CodeContainer* cc) {
+static int read_and_compile_code(const char* file_path, CodeContainer* cc, LabelContainer* lc) {
 	assert(cc != NULL);
 	
-	char* line = NULL;
 	size_t line_length = 0;
-	size_t line_number = 0;
 	ParseError err = PARSE_OK;
 
-	FILE* file;
-	if (file_path) {
-		file = fopen(file_path, "r");
-		$errno;
-		if (!file) {
-			$fatal("Failed to open input file.");
-			return debug_saved_errno;
+	FileLines file_lines;
+
+	int ferr = file_lines_read(file_path, &file_lines);
+	if (ferr) return ferr;
+
+	// Resolve labels
+	size_t instr_ptr = 0;
+	for (size_t line_number = 0; line_number < file_lines.lines_count; line_number++) {
+		char* line = file_lines.lines[line_number];
+		const char* line_copy = line;
+
+		err = resolve_label(line, lc, instr_ptr);
+
+		Instruction ins = parse_instruction(&line_copy, lc, false, true, &err);
+		if (err == PARSE_OK) {
+			instr_ptr += get_instr_size(ins);
+		} else if (err != PARSE_ERR_NOT_AN_INSTRUCTION) {
+			print_parse_error(err, line, line_copy);
+			return 1;
 		}
-	} else {
-		file = stdin;
 	}
 
-	// NOTE: getline ?
-	while (getline(&line, &line_length, file) != -1) {
+	// Compile code
+	for (size_t line_number = 0; line_number < file_lines.lines_count; line_number++) {
+		const char* line = file_lines.lines[line_number];
 		const char* line_copy = line;
-		err = compile_line(&line_copy, line_number, cc);
+
+		err = compile_line(&line_copy, line_number, cc, lc, true);
 		if (err) {
 			print_parse_error(err, line, line_copy);
 			return 1;
 		}
-
-		line_number++;
 	}
 
 	if ($errno) {
@@ -48,11 +57,8 @@ static int read_and_compile_code(const char* file_path, CodeContainer* cc) {
 		return debug_saved_errno;
 	}
 
-	if (file_path) {
-		fclose(file);
-	}
+	file_lines_free(&file_lines);
 
-	free(line);
 	return 0;
 }
 
@@ -145,8 +151,9 @@ int main(int argc, const char** argv) {
 	if (err) return err;
 
 	CodeContainer cc = code_container_new();
+	LabelContainer lc = label_container_new();
 
-	err = read_and_compile_code(config.input_path, &cc);
+	err = read_and_compile_code(config.input_path, &cc, &lc);
 	if (err) return err;
 
 	$debug("code compiled, writing");
@@ -155,6 +162,7 @@ int main(int argc, const char** argv) {
 	if (err) return err;
 
 	code_container_free(cc);
+	label_container_free(lc);
 
 	return 0;
 }

@@ -84,6 +84,30 @@ int code_push_instr(CodeContainer* cc, Instruction ins) {
 	return 0;
 }
 
+size_t get_instr_size(Instruction ins) {
+	size_t size = 1;
+
+	for (unsigned int param_idx = 0; param_idx < op_info[ins.op].param_cnt; param_idx++) {
+		size += 1;
+
+		switch (ins.param_types[param_idx]) {
+			case PARAM_TYPE_REGISTER:
+				size += 1;
+				break;
+
+			case PARAM_TYPE_CONST:
+				size += sizeof(int32_t);
+				break;
+
+			default:
+				$fatal("[get_instr_size] Unknown parameter type: %d", ins.param_types[param_idx]);
+				abort();
+		}
+	}
+
+	return size;
+}
+
 int code_push_data(CodeContainer* cc, uint8_t* data, size_t data_length) {
 	assert(cc != NULL);
 

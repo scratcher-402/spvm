@@ -24,7 +24,7 @@ const char* parse_error_messages[] = {
 	"Invalid token",
 	"Parameter is not a number",
 	"Parameter is not an instruction",
-	"Error in code container",
+	"Error in code or label container",
 };
 
 #define not_line_end(c) ((c) != '\0' && (c) != '#')
@@ -62,16 +62,10 @@ static Operation get_operation(const char** strp, ParseError* err) {
 
 	if (found) {
 		*strp += op_length;
+		*strp += 1;
 
-		if (not_line_end(**strp) || isspace(**strp)) {
-			*strp += 1;
-
-			*err = PARSE_OK;
-			return opr;
-		} else {
-			*err = PARSE_ERR_EXPECTED_SPACE;
-			return OP_HALT;
-		}
+		*err = PARSE_OK;
+		return opr;
 	} else {
 		*err = PARSE_ERR_UNKNOWN_OP;
 		return OP_HALT;
@@ -114,7 +108,7 @@ static int32_t get_const(const char** strp, ParseError* err) {
 	const char* backup = *strp;
 	*strp = end;
 
-	if (isspace(*end)) {
+	if (isspace(*end) || *end == '\0') {
 		if (param < INT32_MIN || param > INT32_MAX) {
 			*err = PARSE_ERR_INVALID_PARAM;
 			return 0;
@@ -129,8 +123,99 @@ static int32_t get_const(const char** strp, ParseError* err) {
 	}
 }
 
-static ParseError get_token(const char** strp, TokenType* type, int32_t* mark) {
+ParseError get_label_definition(const char** strp, const char** label_begin, size_t* label_size) {
 	assert(strp != NULL);
+	assert(label_begin != NULL);
+	assert(label_size != NULL);
+	assert(*strp != NULL);
+
+	string_seek(strp);
+
+	const char* label_end = *strp;
+	while (not_line_end(*label_end) && !isspace(*label_end) && (*label_end != ':')) label_end++;
+
+	if (isspace(*label_end)) {
+		// Label cannot contain spaces
+		return PARSE_ERR_INVALID_LABEL;
+	}
+
+	if (*label_end != ':') {
+		// Not a label
+		return PARSE_ERR_INVALID_LABEL;
+	}
+
+	*label_size = label_end - *strp;
+	*label_begin = *strp;
+
+	// $debug("found label %.*s, size %zu", *label_size, *label_begin, *label_size);
+
+	*strp += (*label_size + 1);
+	string_seek(strp);
+	if (not_line_end(**strp)) {
+		// Extra symbols after label definition
+		return PARSE_ERR_EXTRA_SYMBOLS;
+	}
+
+	return PARSE_OK;
+}
+
+static ParseError get_label(const char** strp, LabelContainer* lc, bool labels_resolved, int32_t* addr) {
+	const char* label_end = *strp;
+	while (not_line_end(*label_end) && !isspace(*label_end)) label_end++;
+
+	size_t label_size = label_end - *strp;
+
+	// $debug("[get_label] Checking label %.*s", label_size, *strp);
+
+	if (!labels_resolved) {
+		*strp += label_size;
+		*addr = 0;
+		return 0;
+	}
+
+	LabelContainerError err = label_get(lc, *strp, label_size, addr);
+	if (err == LABEL_ERR_NOT_FOUND) return PARSE_ERR_LABEL_NOT_FOUND;
+	if (err) {
+		$err("[get_label] Internal error in label container, code %d", err);
+	}
+
+	// $debug("label %.*s -> %d", label_size, *strp, *addr);
+	*strp += label_size;
+
+	return PARSE_OK;
+}
+
+ParseError resolve_label(char* line, LabelContainer* lc, size_t instr_ptr) {
+	assert(line != NULL);
+	assert(lc != NULL);
+
+	ParseError err = PARSE_OK;
+	char* label;
+	size_t label_size;
+
+	const char* line_copy = line;
+
+	err = get_label_definition(&line_copy, (const char**)&label, &label_size);
+	if (err == PARSE_ERR_INVALID_LABEL) return PARSE_OK; // Not a label definition
+	if (err) return err;
+
+	LabelContainerError lerr = label_add(lc, label, label_size, instr_ptr);
+	if (lerr) {
+		$err("[resolve_label] Error in label container, code %d", lerr);
+		return PARSE_ERR_CONTAINER;
+	}
+
+	// $debug("[resolve_label] Resolved label %.*s -> %zu", label_size, label, instr_ptr);
+
+	// Remove label definition from program text
+	line[0] = '\0';
+
+	return PARSE_OK;
+}
+
+static ParseError get_token(const char** strp, LabelContainer* lc, bool labels_resolved, TokenType* type, int32_t* mark) {
+	assert(strp != NULL);
+	assert(lc != NULL);
 	assert(type != NULL);
 	assert(mark != NULL);
 
@@ -167,17 +252,29 @@ static ParseError get_token(const char** strp, TokenType* type, int32_t* mark) {
 		return err;
 	}
 
+	// Try label
+	int32_t addr = 0;
+	err = get_label(strp, lc, labels_resolved, &addr);
+	if (err == PARSE_OK) {
+		*type = TOKEN_TYPE_CONST;
+		*mark = addr;
+		return PARSE_OK;
+	} else if (err != PARSE_ERR_LABEL_NOT_FOUND) {
+		return err;
+	}
+
 	return PARSE_ERR_INVALID_TOKEN;
 }
 
-static ParseError read_param(const char** strp, Instruction* ins, unsigned int param_idx) {
+static ParseError read_param(const char** strp, LabelContainer* lc, bool lines_resolved, Instruction* ins, unsigned int param_idx) {
 	assert(strp != NULL);
+	assert(lc != NULL);
 	assert(ins != NULL);
 
 	TokenType type;
 	int32_t param = 67;
 
-	ParseError err = get_token(strp, &type, &param);
+	ParseError err = get_token(strp, lc, lines_resolved, &type, &param);
 	if (err) return err;
 
 	switch (type) {
@@ -234,15 +331,16 @@ void print_parse_error(ParseError err, const char* str_begin, const char* str_po
 	$endraw;
 }
 
-Instruction parse_instruction(const char** strp, bool one_instr, ParseError* err) {
+Instruction parse_instruction(const char** strp, LabelContainer* lc, bool labels_resolved, bool one_instr, ParseError* err) {
 	assert(strp != NULL);
+	assert(lc != NULL);
 	assert(err != NULL);
 
 	Instruction instr = DEFAULT_INSTRUCTION;
 
 	int32_t _op;
 	TokenType type;
-	*err = get_token(strp, &type, &_op);
+	*err = get_token(strp, lc, labels_resolved, &type, &_op);
 	if (*err == PARSE_ERR_UNEXPECTED_EOL) {
 		*err = PARSE_ERR_NOT_AN_INSTRUCTION;
 		return instr;
@@ -261,7 +359,7 @@ Instruction parse_instruction(const char** strp, bool one_instr, ParseError* err
 	assert(op >= 0 && op < OPERATIONS_COUNT);
 
 	for (unsigned int param = 0; param < op_info[op].param_cnt; param++) {
-		*err = read_param(strp, &instr, param);
+		*err = read_param(strp, lc, labels_resolved, &instr, param);
 		if (*err) return DEFAULT_INSTRUCTION;
 	}
 
@@ -278,10 +376,10 @@ Instruction parse_instruction(const char** strp, bool one_instr, ParseError* err
 	return instr;
 }
 
-ParseError compile_line(const char** linep, size_t line_number, CodeContainer* cc) {
+ParseError compile_line(const char** linep, size_t line_number, CodeContainer* cc, LabelContainer* lc, bool labels_resolved) {
 	ParseError err;
 
-	Instruction ins = parse_instruction(linep, true, &err);
+	Instruction ins = parse_instruction(linep, lc, labels_resolved, true, &err);
 	if (err == PARSE_ERR_NOT_AN_INSTRUCTION) {
 		string_seek(linep);
 		if (not_line_end(**linep)) {

@@ -21,8 +21,6 @@ const char* runtime_error_messages[] = {
 	"System error",
 };
 
-// TODO: perelopatit'
-
 static inline Instruction get_vm_instr(VirtualMachine* vm) {
 	return vm->curr_instr;
 }
@@ -99,6 +97,24 @@ static RuntimeError vm_move_data(VirtualMachine* vm, ParamType src_type, int32_t
 	return RUNTIME_OK;
 }
 
+static RuntimeError vm_jump(VirtualMachine* vm, ParamType addr_type, int32_t addr_mark) {
+	int32_t addr;
+	RuntimeError err = vm_get_param_value(vm, addr_type, addr_mark, &addr);
+	if (err) return err;
+
+	if (addr < 0) {
+		$err("[vm_jump] Cannot jump to negative address");
+		return RUNTIME_ERR_MEMORY_ACCESS;
+	}
+	if (addr >= vm->code_size) {
+		$err("[vm_jump] Cannot jump outside memory");
+		return RUNTIME_ERR_MEMORY_ACCESS;
+	}
+
+	vm->instr_ptr = addr;
+	return RUNTIME_OK;
+}
+
 #define PARAM_BY_INDEX(index) vm->curr_instr.param_types[index], vm->curr_instr.params[index]
 
 // Macro for typical binary operations
@@ -126,6 +142,8 @@ DEFINE_BINARY_OP(mul, *);
 DEFINE_BINARY_OP(and, &);
 DEFINE_BINARY_OP(or, |);
 DEFINE_BINARY_OP(xor, ^);
+DEFINE_BINARY_OP(shl, <<);
+DEFINE_BINARY_OP(shr, >>);
 
 static RuntimeError op_push_handler(VirtualMachine* vm) {
 	RuntimeError err = RUNTIME_OK;
@@ -184,6 +202,22 @@ static RuntimeError op_div_handler(VirtualMachine* vm) { \
 	return RUNTIME_OK;
 }
 
+static RuntimeError op_cmp_handler(VirtualMachine* vm) { \
+	RuntimeError err = RUNTIME_OK;
+	int32_t a = 0, b = 0;
+
+	err = vm_get_param_value(vm, PARAM_BY_INDEX(0), &a);
+	if (err) return err;
+
+	err = vm_get_param_value(vm, PARAM_BY_INDEX(1), &b);
+	if (err) return err;
+
+	err = vm_set_value_by_param(vm, PARAM_TYPE_REGISTER, REG_RJMP, a - b);
+	if (err) return err;
+
+	return RUNTIME_OK;
+}
+
 static RuntimeError op_mov_handler(VirtualMachine* vm) {
 	return vm_move_data(vm, PARAM_BY_INDEX(1), PARAM_BY_INDEX(0), 4);
 }
@@ -195,6 +229,36 @@ static RuntimeError op_movs_handler(VirtualMachine* vm) {
 static RuntimeError op_movc_handler(VirtualMachine* vm) {
 	return vm_move_data(vm, PARAM_BY_INDEX(1), PARAM_BY_INDEX(0), 1);
 }
+
+static RuntimeError op_jmp_handler(VirtualMachine* vm) { \
+	RuntimeError err = vm_jump(vm, PARAM_BY_INDEX(0));
+	if (err) return err;
+
+	return RUNTIME_OK;
+}
+
+#define DEFINE_JMP_VARIATION(name, op) \
+	static RuntimeError op_##name##_handler(VirtualMachine* vm) { \
+		RuntimeError err = RUNTIME_OK; \
+		\
+		int32_t rjmp_value = 0; \
+		err = vm_get_param_value(vm, PARAM_TYPE_REGISTER, REG_RJMP, &rjmp_value); \
+		if (err) return err; \
+		\
+		if (rjmp_value op 0) { \
+			vm_jump(vm, PARAM_BY_INDEX(0)); \
+			if (err) return err; \
+		} \
+		\
+		return RUNTIME_OK; \
+	} \
+
+DEFINE_JMP_VARIATION(je, ==);
+DEFINE_JMP_VARIATION(jne, !=);
+DEFINE_JMP_VARIATION(jg, >);
+DEFINE_JMP_VARIATION(jl, <);
+DEFINE_JMP_VARIATION(jge, >=);
+DEFINE_JMP_VARIATION(jle, <=);
 
 static RuntimeError op_inp_handler(VirtualMachine* vm) {
 	RuntimeError err = RUNTIME_OK;
@@ -243,15 +307,26 @@ static const OperationFunc_t operation_funcs[OPERATIONS_COUNT] = {
 	op_sub_handler,
 	op_mul_handler,
 	op_div_handler,
+	op_cmp_handler,
 
 	op_and_handler,
 	op_or_handler,
 	op_rev_handler,
 	op_xor_handler,
+	op_shl_handler,
+	op_shr_handler,
 
 	op_mov_handler,
 	op_movs_handler,
 	op_movc_handler,
+
+	op_jmp_handler,
+	op_je_handler,
+	op_jne_handler,
+	op_jg_handler,
+	op_jl_handler,
+	op_jge_handler,
+	op_jle_handler,
 
 	op_inp_handler,
 	op_out_handler,
