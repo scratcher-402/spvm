@@ -25,6 +25,8 @@ const char* parse_error_messages[] = {
 	"Parameter is not a number",
 	"Parameter is not an instruction",
 	"Error in code or label container",
+	"Invalid label",
+	"Label not found",
 };
 
 #define not_line_end(c) ((c) != '\0' && (c) != '#')
@@ -205,7 +207,7 @@ ParseError resolve_label(char* line, LabelContainer* lc, size_t instr_ptr) {
 		return PARSE_ERR_CONTAINER;
 	}
 
-	// $debug("[resolve_label] Resolved label %.*s -> %zu", label_size, label, instr_ptr);
+	$debug("[resolve_label] Resolved label %.*s -> %zu", label_size, label, instr_ptr);
 
 	// Remove label definition from program text
 	line[0] = '\0';

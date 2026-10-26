@@ -23,6 +23,8 @@ static int read_and_compile_code(const char* file_path, CodeContainer* cc, Label
 	int ferr = file_lines_read(file_path, &file_lines);
 	if (ferr) return ferr;
 
+	$xdv(file_lines.data, file_lines.data_size);
+
 	// Resolve labels
 	size_t instr_ptr = 0;
 	for (size_t line_number = 0; line_number < file_lines.lines_count; line_number++) {

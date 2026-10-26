@@ -17,6 +17,7 @@ typedef struct {
 	Instruction curr_instr;
 	int32_t registers[REGISTERS_COUNT];
 	Stack* stk;
+	Stack* ret_stk;
 	bool is_running;
 } VirtualMachine;
 
@@ -30,6 +31,7 @@ typedef enum {
 	RUNTIME_ERR_INVALID_REGISTER,
 	RUNTIME_ERR_INVALID_PARAM_TYPE,
 	RUNTIME_ERR_SYSTEM,
+	RUNTIME_ERR_REGISTER_ACCESS,
 } RuntimeError;
 
 extern const char* runtime_error_messages[];
@@ -45,3 +47,5 @@ RuntimeError vm_run(VirtualMachine* vm);
 void vm_halt(VirtualMachine* vm);
 
 void vm_free(VirtualMachine** vmptr);
+
+#define MIN_STACK_SIZE 256

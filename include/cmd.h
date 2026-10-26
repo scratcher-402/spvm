@@ -40,11 +40,15 @@ typedef enum {
 	OP_INP,
 	OP_OUT,
 
+	// Functions
+	OP_CALL,
+	OP_RET,
+
 	// Stop execution
 	OP_HALT
 } Operation;
 
-#define OPERATIONS_COUNT 26
+#define OPERATIONS_COUNT 28
 
 typedef enum {
 	PARAM_TYPE_NONE = 0,

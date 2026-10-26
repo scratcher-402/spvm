@@ -19,6 +19,7 @@ const char* runtime_error_messages[] = {
 	"Access to invalid register",
 	"Invalid parameter type",
 	"System error",
+	"Can't read or write to a specifieds register"
 };
 
 static inline Instruction get_vm_instr(VirtualMachine* vm) {
@@ -30,7 +31,14 @@ static RuntimeError vm_get_param_value(VirtualMachine* vm, ParamType type, int32
 		case PARAM_TYPE_REGISTER:
 			uint8_t reg = mark;
 			if (reg < 0 || reg >= REGISTERS_COUNT) return RUNTIME_ERR_INVALID_REGISTER;
-			*value = vm->registers[reg];
+
+			// Handle stack size register
+			if (reg == REG_RSS) {
+				*value = vm->stk->size;
+			} else {
+				*value = vm->registers[reg];
+			}
+
 			break;
 
 		case PARAM_TYPE_CONST:
@@ -53,6 +61,13 @@ static RuntimeError vm_set_value_by_param(VirtualMachine* vm, ParamType type, in
 				$err("[vm_set_value_by_param] Invalid register ID: %" PRId8);
 				return RUNTIME_ERR_INVALID_REGISTER;
 			}
+
+			// Handle stack size register
+			if (reg == REG_RSS) {
+				$err("[vm_set_value_by_param] Can't write to this register: rss");
+				return RUNTIME_ERR_REGISTER_ACCESS;
+			}
+
 			vm->registers[reg] = value;
 			break;
 
@@ -294,6 +309,43 @@ static RuntimeError op_out_handler(VirtualMachine* vm) {
 	return RUNTIME_OK;
 }
 
+static RuntimeError op_call_handler(VirtualMachine* vm) {
+	RuntimeError err = RUNTIME_OK;
+
+	int32_t retaddr = vm->instr_ptr;
+
+	int stack_err = stack_push(vm->ret_stk, retaddr);
+	if (stack_err) {
+		if (stack_err != STACK_ERR_OVERFLOW) {
+			$fatal("[op_call_handler] Unknown stack error, code %d", stack_err);
+			abort();
+		}
+
+		$err("[op_call_handler] Return address stack overflow");
+		return RUNTIME_ERR_STACK_OVERFLOW;
+	}
+
+	return vm_jump(vm, PARAM_BY_INDEX(0));
+}
+
+static RuntimeError op_ret_handler(VirtualMachine* vm) {
+	RuntimeError err = RUNTIME_OK;
+
+	int32_t retaddr = 0;
+	int stack_err = stack_pop(vm->ret_stk, &retaddr);
+	if (stack_err) {
+		if (stack_err != STACK_ERR_EMPTY) {
+			$fatal("[op_ret_handler] Unknown stack error, code %d", stack_err);
+			abort();
+		}
+
+		$err("[op_ret_handler] Return address stack is empty");
+		return RUNTIME_ERR_STACK_EMPTY;
+	}
+
+	return vm_jump(vm, PARAM_TYPE_CONST, retaddr);
+}
+
 static RuntimeError op_halt_handler(VirtualMachine* vm) {
 	vm_halt(vm);
 	return RUNTIME_OK;
@@ -330,6 +382,9 @@ static const OperationFunc_t operation_funcs[OPERATIONS_COUNT] = {
 
 	op_inp_handler,
 	op_out_handler,
+
+	op_call_handler,
+	op_ret_handler,
 
 	op_halt_handler,
 };
@@ -371,12 +426,17 @@ static RuntimeError exec_instruction(VirtualMachine* vm) {
 void vm_new(VirtualMachine** vmptr) {
 	// Create stack
 	Stack* stk = NULL;
-	stack_new(&stk, 256);
+	stack_new(&stk, MIN_STACK_SIZE);
+
+	// Create stack for return addresses
+	Stack* ret_stk = NULL;
+	stack_new(&ret_stk, MIN_STACK_SIZE);
 
 	// Create VM
 	VirtualMachine* vm = calloc(1, sizeof(VirtualMachine));
 
 	vm->stk = stk;
+	vm->ret_stk = ret_stk;
 	vm->is_running = false;
 
 	*vmptr = vm;
@@ -425,6 +485,7 @@ void vm_free(VirtualMachine** vmptr) {
 	if (vm == NULL) return;
 	
 	stack_free(&vm->stk);
+	stack_free(&vm->ret_stk);
 
 	free(vm);
 

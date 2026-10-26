@@ -32,6 +32,9 @@ const OperationInfo op_info[OPERATIONS_COUNT] = {
 	{"inp",  1, {PARAM_REGISTER}},
 	{"out",  1, {PARAM_REGISTER | PARAM_CONST}},
 
+	{"call",  1, {PARAM_REGISTER | PARAM_CONST}},
+	{"ret",  0, {}},
+
 	{"halt", 0, {}},
 };
 
