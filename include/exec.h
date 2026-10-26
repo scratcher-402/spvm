@@ -49,5 +49,6 @@ void vm_halt(VirtualMachine* vm);
 void vm_free(VirtualMachine** vmptr);
 
 #define MIN_STACK_SIZE 256
+#define MAX_STACK_SIZE 1024 * 256
 
 #define DEFAULT_MEMORY_SIZE 16 * 1024 * 1024

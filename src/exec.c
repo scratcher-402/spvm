@@ -472,11 +472,11 @@ static RuntimeError exec_instruction(VirtualMachine* vm) {
 void vm_new(VirtualMachine** vmptr) {
 	// Create stack
 	Stack* stk = NULL;
-	stack_new(&stk, MIN_STACK_SIZE);
+	stack_new(&stk, MIN_STACK_SIZE, MAX_STACK_SIZE);
 
 	// Create stack for return addresses
 	Stack* ret_stk = NULL;
-	stack_new(&ret_stk, MIN_STACK_SIZE);
+	stack_new(&ret_stk, MIN_STACK_SIZE, MAX_STACK_SIZE);
 
 	// Create virtual memory
 	uint8_t* memory = calloc(DEFAULT_MEMORY_SIZE, sizeof(uint8_t));
