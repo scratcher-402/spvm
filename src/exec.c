@@ -2,6 +2,7 @@
 #include <inttypes.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <time.h>
 
 #include "../include/cmd.h"
 #include "../include/exec.h"
@@ -383,6 +384,12 @@ static RuntimeError op_ret_handler(VirtualMachine* vm) {
 	return vm_jump(vm, PARAM_TYPE_CONST, retaddr);
 }
 
+static RuntimeError op_clock_handler(VirtualMachine* vm) {
+	float time_ms = (double)clock() * 1000.0 / CLOCKS_PER_SEC;
+
+	return vm_set_value_by_param(vm, PARAM_BY_INDEX(0), (int32_t)time_ms);
+}
+
 static RuntimeError op_halt_handler(VirtualMachine* vm) {
 	vm_halt(vm);
 	return RUNTIME_OK;
@@ -422,6 +429,8 @@ static const OperationFunc_t operation_funcs[OPERATIONS_COUNT] = {
 
 	op_call_handler,
 	op_ret_handler,
+
+	op_clock_handler,
 
 	op_halt_handler,
 };

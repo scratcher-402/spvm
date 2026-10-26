@@ -10,7 +10,7 @@ typedef struct {
 } BinaryFormatHeader;
 
 #define BF_VERSION 1
-#define BF_INSTR_SET 5
+#define BF_INSTR_SET 6
 
 extern const uint8_t signature[8];
 
