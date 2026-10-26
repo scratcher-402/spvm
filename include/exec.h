@@ -11,8 +11,8 @@
 #include "../lib/stack.h"
 
 typedef struct {
-	uint8_t* code;
-	size_t code_size;
+	uint8_t* memory;
+	size_t memory_size;
 	size_t instr_ptr;
 	Instruction curr_instr;
 	int32_t registers[REGISTERS_COUNT];
@@ -40,7 +40,7 @@ typedef RuntimeError (*OperationFunc_t)(VirtualMachine* vm);
 
 void vm_new(VirtualMachine** vmptr);
 
-void vm_load_code(VirtualMachine* vm, uint8_t* code, size_t code_size);
+int vm_load_code(VirtualMachine* vm, uint8_t* code, size_t code_size);
 
 RuntimeError vm_run(VirtualMachine* vm);
 
@@ -49,3 +49,5 @@ void vm_halt(VirtualMachine* vm);
 void vm_free(VirtualMachine** vmptr);
 
 #define MIN_STACK_SIZE 256
+
+#define DEFAULT_MEMORY_SIZE 16 * 1024 * 1024

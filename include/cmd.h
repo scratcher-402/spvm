@@ -54,7 +54,8 @@ typedef enum {
 	PARAM_TYPE_NONE = 0,
 	PARAM_TYPE_CONST,
 	PARAM_TYPE_REGISTER,
-	PARAM_TYPE_MEMORY,
+	PARAM_TYPE_CONST_ADDR,
+	PARAM_TYPE_REGISTER_ADDR,
 } ParamType;
 
 typedef struct {
@@ -72,7 +73,8 @@ typedef struct {
 // Parameter flags
 #define PARAM_CONST 1
 #define PARAM_REGISTER 2
-#define PARAM_MEMORY 4
+#define PARAM_CONST_ADDR 4
+#define PARAM_REGISTER_ADDR 8
 
 extern const OperationInfo op_info[OPERATIONS_COUNT];
 

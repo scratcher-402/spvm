@@ -27,6 +27,8 @@ const char* parse_error_messages[] = {
 	"Error in code or label container",
 	"Invalid label",
 	"Label not found",
+	"Not a constant address",
+	"Not an address from register",
 };
 
 #define not_line_end(c) ((c) != '\0' && (c) != '#')
@@ -81,7 +83,7 @@ static int get_register(const char** strp) {
 	assert(reg_begin != NULL);
 
 	const char* reg_end = *strp;
-	while (!isspace(*reg_end) && not_line_end(*reg_end)) reg_end++;
+	while (!isspace(*reg_end) && not_line_end(*reg_end) && (*reg_end != ']')) reg_end++;
 	size_t reg_length = reg_end - reg_begin;
 
 	for (int reg = 0; reg < REGISTERS_COUNT; reg++) {
@@ -123,6 +125,65 @@ static int32_t get_const(const char** strp, ParseError* err) {
 		*err = PARSE_ERR_NOT_NUMERIC;
 		return 0;
 	}
+}
+
+static int32_t get_const_addr(const char** strp, ParseError* err) {
+	assert(strp != NULL);
+	assert(err != NULL);
+	const char* backup_str = *strp;
+
+	if (**strp != '[') {
+		*err = PARSE_ERR_NOT_CONST_ADDR;
+		return 0;
+	}
+	*strp += 1;
+
+	int32_t addr = get_const(strp, err);
+	if (*err == PARSE_ERR_NOT_NUMERIC) {
+		*err = PARSE_ERR_NOT_CONST_ADDR;
+		*strp = backup_str;
+		return 0;
+	}
+	if (*err) return 0;
+
+	if (**strp != ']') {
+		*err = PARSE_ERR_NOT_CONST_ADDR;
+		*strp = backup_str;
+		return 0;
+	}
+	*strp += 1;
+
+	*err = PARSE_OK;
+	return addr;
+}
+
+static int get_register_addr(const char** strp, ParseError* err) {
+	assert(strp != NULL);
+	assert(err != NULL);
+	const char* backup_str = *strp;
+
+	if (**strp != '[') {
+		*err = PARSE_ERR_NOT_REGISTER_ADDR;
+		return 0;
+	}
+	*strp += 1;
+
+	int reg = get_register(strp);
+	if (reg < 0) {
+		*err = PARSE_ERR_NOT_REGISTER_ADDR;
+		*strp = backup_str;
+		return 0;
+	}
+
+	if (**strp != ']') {
+		*err = PARSE_ERR_NOT_REGISTER_ADDR;
+		*strp = backup_str;
+		return 0;
+	}
+	*strp += 1;
+
+	*err = PARSE_OK;
+	return reg;
 }
 
 ParseError get_label_definition(const char** strp, const char** label_begin, size_t* label_size) {
@@ -254,8 +315,28 @@ static ParseError get_token(const char** strp, LabelContainer* lc, bool labels_r
 		return err;
 	}
 
+	// Try const addr
+	int32_t addr = get_const_addr(strp, &err);
+	if (err == PARSE_OK) {
+		*type = TOKEN_TYPE_CONST_ADDR;
+		*mark = addr;
+		return PARSE_OK;
+	} else if (err != PARSE_ERR_NOT_CONST_ADDR) {
+		return err;
+	}
+
+	// Try register addr
+	reg = get_register_addr(strp, &err);
+	if (err == PARSE_OK) {
+		*type = TOKEN_TYPE_REGISTER_ADDR;
+		*mark = reg;
+		return PARSE_OK;
+	} else if (err != PARSE_ERR_NOT_REGISTER_ADDR) {
+		return err;
+	}
+
 	// Try label
-	int32_t addr = 0;
+	addr = 0;
 	err = get_label(strp, lc, labels_resolved, &addr);
 	if (err == PARSE_OK) {
 		*type = TOKEN_TYPE_CONST;
@@ -297,6 +378,26 @@ static ParseError read_param(const char** strp, LabelContainer* lc, bool lines_r
 			}
 
 			ins->param_types[param_idx] = PARAM_TYPE_CONST;
+			ins->params[param_idx] = param;
+			break;
+
+		case TOKEN_TYPE_CONST_ADDR:
+			if ((op_info[ins->op].param_flags[param_idx] & PARAM_CONST_ADDR) == 0) {
+				$err("[read_param] Instruction %s can't take a constant address in memory as parameter #%u", op_info[ins->op].name, param_idx);
+				return PARSE_ERR_INVALID_PARAM;
+			}
+
+			ins->param_types[param_idx] = PARAM_TYPE_CONST_ADDR;
+			ins->params[param_idx] = param;
+			break;
+
+		case TOKEN_TYPE_REGISTER_ADDR:
+			if ((op_info[ins->op].param_flags[param_idx] & PARAM_REGISTER_ADDR) == 0) {
+				$err("[read_param] Instruction %s can't take anaddress in memory from register as parameter #%u", op_info[ins->op].name, param_idx);
+				return PARSE_ERR_INVALID_PARAM;
+			}
+
+			ins->param_types[param_idx] = PARAM_TYPE_REGISTER_ADDR;
 			ins->params[param_idx] = param;
 			break;
 
@@ -347,6 +448,7 @@ Instruction parse_instruction(const char** strp, LabelContainer* lc, bool labels
 		*err = PARSE_ERR_NOT_AN_INSTRUCTION;
 		return instr;
 	}
+
 	if (*err) return instr;
 
 	if (type != TOKEN_TYPE_OPERATION) {

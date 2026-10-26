@@ -10,6 +10,8 @@ typedef enum {
 	TOKEN_TYPE_MARK,
 	TOKEN_TYPE_CONST,
 	TOKEN_TYPE_OPERATION,
+	TOKEN_TYPE_CONST_ADDR,
+	TOKEN_TYPE_REGISTER_ADDR,
 } TokenType;
 
 typedef enum {
@@ -27,6 +29,8 @@ typedef enum {
 	PARSE_ERR_CONTAINER,
 	PARSE_ERR_INVALID_LABEL,
 	PARSE_ERR_LABEL_NOT_FOUND,
+	PARSE_ERR_NOT_CONST_ADDR,
+	PARSE_ERR_NOT_REGISTER_ADDR,
 } ParseError;
 
 Instruction parse_instruction(const char** strp, LabelContainer* lc, bool labels_resolved, bool one_instr, ParseError* err);

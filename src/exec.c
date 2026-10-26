@@ -1,5 +1,6 @@
 #include <assert.h>
 #include <inttypes.h>
+#include <stdint.h>
 #include <stdio.h>
 
 #include "../include/cmd.h"
@@ -45,6 +46,24 @@ static RuntimeError vm_get_param_value(VirtualMachine* vm, ParamType type, int32
 			*value = mark;
 			break;
 
+		case PARAM_TYPE_CONST_ADDR:
+			if (mark < 0 || mark + sizeof(int32_t) > vm->memory_size) {
+				$err("[vm_get_param_value] Can't read from this memory address");
+				return RUNTIME_ERR_MEMORY_ACCESS;
+			}
+
+			memcpy(value, &vm->memory[mark], sizeof(int32_t));
+			break;
+
+		case PARAM_TYPE_REGISTER_ADDR:
+			int32_t addr = 0;
+			RuntimeError err = RUNTIME_OK;
+
+			err = vm_get_param_value(vm, PARAM_TYPE_REGISTER, mark, &addr);
+			if (err) return err;
+
+			return vm_get_param_value(vm, PARAM_TYPE_CONST_ADDR, addr, value);
+
 		default:
 			$err("[vm_get_param_value] Can't read parameter of this type");
 			return RUNTIME_ERR_INVALID_PARAM_TYPE;
@@ -70,6 +89,24 @@ static RuntimeError vm_set_value_by_param(VirtualMachine* vm, ParamType type, in
 
 			vm->registers[reg] = value;
 			break;
+
+		case PARAM_TYPE_CONST_ADDR:
+			if (mark < 0 || mark + sizeof(int32_t) > vm->memory_size) {
+				$err("[vm_get_param_value] Can't read from this memory address");
+				return RUNTIME_ERR_MEMORY_ACCESS;
+			}
+
+			memcpy(&vm->memory[mark], &value, sizeof(int32_t));
+			break;
+
+		case PARAM_TYPE_REGISTER_ADDR:
+			int32_t addr = 0;
+			RuntimeError err = RUNTIME_OK;
+
+			err = vm_get_param_value(vm, PARAM_TYPE_REGISTER, mark, &addr);
+			if (err) return err;
+
+			return vm_set_value_by_param(vm, PARAM_TYPE_CONST_ADDR, addr, value);
 
 		default:
 			$err("[vm_set_value_by_param] Can't write to parameter of this type");
@@ -121,7 +158,7 @@ static RuntimeError vm_jump(VirtualMachine* vm, ParamType addr_type, int32_t add
 		$err("[vm_jump] Cannot jump to negative address");
 		return RUNTIME_ERR_MEMORY_ACCESS;
 	}
-	if (addr >= vm->code_size) {
+	if (addr >= vm->memory_size) {
 		$err("[vm_jump] Cannot jump outside memory");
 		return RUNTIME_ERR_MEMORY_ACCESS;
 	}
@@ -393,7 +430,7 @@ static RuntimeError exec_instruction(VirtualMachine* vm) {
 	assert(vm != NULL);
 	assert(vm->is_running);
 
-	if (vm->instr_ptr >= vm->code_size) {
+	if (vm->instr_ptr >= vm->memory_size) {
 		$xdi(*vm);
 		vm_halt(vm);
 		$err("[exec_instruction] Instruction pointer is outside the VM memory");
@@ -401,7 +438,7 @@ static RuntimeError exec_instruction(VirtualMachine* vm) {
 	}
 
 	FetchError ferr = FETCH_OK;
-	Instruction instr = code_fetch_instr(vm->code, vm->code_size, &vm->instr_ptr, &ferr);
+	Instruction instr = code_fetch_instr(vm->memory, vm->memory_size, &vm->instr_ptr, &ferr);
 	if (ferr == FETCH_ERR_OPCODE) {
 		vm_halt(vm);
 		$err("[exec_instruction] Unknown opcode");
@@ -432,6 +469,9 @@ void vm_new(VirtualMachine** vmptr) {
 	Stack* ret_stk = NULL;
 	stack_new(&ret_stk, MIN_STACK_SIZE);
 
+	// Create virtual memory
+	uint8_t* memory = calloc(DEFAULT_MEMORY_SIZE, sizeof(uint8_t));
+
 	// Create VM
 	VirtualMachine* vm = calloc(1, sizeof(VirtualMachine));
 
@@ -439,21 +479,30 @@ void vm_new(VirtualMachine** vmptr) {
 	vm->ret_stk = ret_stk;
 	vm->is_running = false;
 
+	vm->memory = memory;
+	vm->memory_size = DEFAULT_MEMORY_SIZE;
+
 	*vmptr = vm;
 }
 
-void vm_load_code(VirtualMachine* vm, uint8_t* code, size_t code_size) {
+int vm_load_code(VirtualMachine* vm, uint8_t* code, size_t code_size) {
 	assert(vm != NULL);
 	assert(!vm->is_running);
 
-	vm->code = code;
-	vm->code_size = code_size;
+	if (code_size > vm->memory_size) {
+		$err("[vm_load_code] This virtual machine has not enough memory for this code.");
+		return 1;
+	}
+
+	memcpy(vm->memory, code, code_size);
+
+	return 0;
 }
 
 RuntimeError vm_run(VirtualMachine* vm) {
 	assert(vm != NULL);
 
-	if (vm->code_size == 0) return RUNTIME_OK;
+	if (vm->memory_size == 0) return RUNTIME_OK;
 
 	// Reset state
 	vm->is_running = true;
@@ -463,8 +512,6 @@ RuntimeError vm_run(VirtualMachine* vm) {
 	RuntimeError err;
 
 	while (vm->is_running) {
-		// stack_print_info(vm->stk);
-		// $debug("ip: %zu", vm->instr_ptr);
 		err = exec_instruction(vm);
 		if (err) return err;
 	}
@@ -486,6 +533,8 @@ void vm_free(VirtualMachine** vmptr) {
 	
 	stack_free(&vm->stk);
 	stack_free(&vm->ret_stk);
+
+	free(vm->memory);
 
 	free(vm);
 

@@ -57,6 +57,22 @@ static inline int code_write_param(CodeContainer* cc, Instruction ins, unsigned 
 			cc->size += sizeof(int32_t);
 			break;
 
+		case PARAM_TYPE_CONST_ADDR:
+			err = cc_prepare_space(cc, sizeof(int32_t));
+			if (err) return err;
+
+			memcpy(&cc->code[cc->size], &ins.params[index], sizeof(int32_t));
+			cc->size += sizeof(int32_t);
+			break;
+
+		case PARAM_TYPE_REGISTER_ADDR:
+			err = cc_prepare_space(cc, 1);
+			if (err) return err;
+
+			cc->code[cc->size] = ins.params[index];
+			cc->size += 1;
+			break;
+
 		default:
 			$err("[code_write_param] Invalid param type");
 			return -2;
@@ -92,10 +108,12 @@ size_t get_instr_size(Instruction ins) {
 
 		switch (ins.param_types[param_idx]) {
 			case PARAM_TYPE_REGISTER:
+			case PARAM_TYPE_REGISTER_ADDR:
 				size += 1;
 				break;
 
 			case PARAM_TYPE_CONST:
+			case PARAM_TYPE_CONST_ADDR:
 				size += sizeof(int32_t);
 				break;
 
@@ -192,6 +210,7 @@ static inline int32_t fetch_const(uint8_t* code, size_t code_size, size_t* instr
 	return num;
 }
 
+// TODO: use switch case
 static inline FetchError fetch_param(uint8_t* code, size_t code_size, size_t* instr_ptr, Instruction* ins, unsigned int param_index) {
 	FetchError err = FETCH_OK;
 
@@ -221,6 +240,28 @@ static inline FetchError fetch_param(uint8_t* code, size_t code_size, size_t* in
 
 		ins->param_types[param_index] = PARAM_TYPE_CONST;
 		ins->params[param_index] = param;
+	} else if (type == PARAM_TYPE_CONST_ADDR) {
+		if ((param_flags & PARAM_CONST_ADDR) == 0) {
+			$err("[fetch_param] Found parameter type (const address) not supported by this operation (%s)", op_info[ins->op].name);
+			return FETCH_ERR_INVALID_PARAM_TYPE;
+		}
+
+		int32_t param = fetch_const(code, code_size, instr_ptr, &err);
+		if (err) return err;
+
+		ins->param_types[param_index] = PARAM_TYPE_CONST_ADDR;
+		ins->params[param_index] = param;
+	} else if (type == PARAM_TYPE_REGISTER_ADDR) {
+		if ((param_flags & PARAM_REGISTER_ADDR) == 0) {
+			$err("[fetch_param] Found parameter type (address from register) not supported by this operation (%s)", op_info[ins->op].name);
+			return FETCH_ERR_INVALID_PARAM_TYPE;
+		}
+
+		Register reg = fetch_register(code, code_size, instr_ptr, &err);
+		if (err) return err;
+
+		ins->param_types[param_index] = PARAM_TYPE_REGISTER_ADDR;
+		ins->params[param_index] = reg;
 	} else {
 		$err("[fetch_param] Unknown parameter type");
 		return FETCH_ERR_INVALID_PARAM_TYPE;

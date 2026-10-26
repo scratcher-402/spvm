@@ -30,6 +30,24 @@ static inline void print_param(Instruction ins, bool tty, unsigned int param_idx
 			printf("%s", register_names[mark]);
 			break;
 
+
+		case PARAM_TYPE_CONST_ADDR:
+			putchar('[');
+			if (tty) printf(DA_COLOR_CONST);
+			printf("%" PRId32, mark);
+			if (tty) printf(COLOR_RESET);
+			putchar(']');
+			break;
+
+		case PARAM_TYPE_REGISTER_ADDR:
+			assert(mark >= 0 && mark < REGISTERS_COUNT);
+			putchar('[');
+			if (tty) printf(DA_COLOR_REGISTER);
+			printf("%s", register_names[mark]);
+			if (tty) printf(COLOR_RESET);
+			putchar(']');
+			break;
+
 		default:
 			$err("[print_param] Invalid param type");
 			abort();
