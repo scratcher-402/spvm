@@ -18,6 +18,6 @@ typedef enum {
 } LabelContainerError;
 
 LabelContainer label_container_new();
-LabelContainerError label_add(LabelContainer* lc, char* label, size_t label_size, int32_t addr);
-LabelContainerError label_get(LabelContainer* lc, const char* label, size_t label_size, int32_t* addr);
+LabelContainerError label_container_add(LabelContainer* lc, char* label, size_t label_size, int32_t addr);
+LabelContainerError label_container_get(LabelContainer* lc, const char* label, size_t label_size, int32_t* addr);
 void label_container_free(LabelContainer lc);

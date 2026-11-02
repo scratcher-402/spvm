@@ -2,8 +2,8 @@ BUILD_TYPE ?= release
 
 CC = gcc
 ifeq ($(BUILD_TYPE), debug)
-	CFLAGS = -fsanitize=address,undefined -g
-	LDFLAGS = -fsanitize=address,undefined -g
+	CFLAGS = -fsanitize=address,undefined,leak -g
+	LDFLAGS = -fsanitize=address,undefined,leak -g
 else ifeq ($(BUILD_TYPE), release)
 	CFLAGS = -O2
 	LDFLAGS =
@@ -13,7 +13,7 @@ endif
 TARGETS = vm_asm vm_run vm_disasm
 BIN_DIR = bin/
 OBJ_DIR = obj/
-SRCS = $(addprefix src/, cmd.c parse.c exec.c code.c bin_format.c readfile.c labels.c)
+SRCS = $(addprefix src/, cmd.c parse.c exec.c code.c bin_format.c readfile.c labels.c video.c)
 OBJS = $(patsubst src/%.c, obj/%.o, $(SRCS))
 LIB_SRCS = $(addprefix lib/, spdebug.c)
 LIB_OBJS = $(patsubst lib/%.c, obj/%.o, $(LIB_SRCS))

@@ -28,3 +28,5 @@ size_t get_instr_size(Instruction ins);
 Instruction code_fetch_instr(uint8_t* code, size_t code_size, size_t* instr_ptr, FetchError* err);
 int code_push_data(CodeContainer* cc, uint8_t* data, size_t data_length);
 int code_read_from_file(CodeContainer* cc, FILE* file);
+
+#define MIN_CONTAINER_CAPACITY 32

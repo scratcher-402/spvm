@@ -37,6 +37,11 @@ const OperationInfo op_info[OPERATIONS_COUNT] = {
 
 	{"clock", 1, {PARAM_REGISTER}},
 
+	{"stagegetres",   2, {PARAM_REGISTER, PARAM_REGISTER}},
+	{"stagegetfmt",   1, {PARAM_REGISTER}},
+	{"stagesetfmt",   1, {PARAM_REGISTER | PARAM_CONST}},
+	{"stageupd",      0, {}},
+
 	{"halt",  0, {}},
 };
 

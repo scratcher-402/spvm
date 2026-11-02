@@ -2,8 +2,8 @@
 
 #include <stddef.h>
 
-#define MAX_LINES 8192
-#define MAX_BYTES 256000
+#define MAX_LINES 8192000000
+#define MAX_BYTES 256000000000
 
 typedef struct {
 	size_t data_size;

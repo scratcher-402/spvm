@@ -66,7 +66,6 @@ static Operation get_operation(const char** strp, ParseError* err) {
 
 	if (found) {
 		*strp += op_length;
-		*strp += 1;
 
 		*err = PARSE_OK;
 		return opr;
@@ -112,7 +111,7 @@ static int32_t get_const(const char** strp, ParseError* err) {
 	const char* backup = *strp;
 	*strp = end;
 
-	if (isspace(*end) || *end == '\0') {
+	if (isspace(*end) || *end == '\0' || *end == ']') {
 		if (param < INT32_MIN || param > INT32_MAX) {
 			*err = PARSE_ERR_INVALID_PARAM;
 			return 0;
@@ -236,7 +235,7 @@ static ParseError get_label(const char** strp, LabelContainer* lc, bool labels_r
 		return 0;
 	}
 
-	LabelContainerError err = label_get(lc, *strp, label_size, addr);
+	LabelContainerError err = label_container_get(lc, *strp, label_size, addr);
 	if (err == LABEL_ERR_NOT_FOUND) return PARSE_ERR_LABEL_NOT_FOUND;
 	if (err) {
 		$err("[get_label] Internal error in label container, code %d", err);
@@ -262,7 +261,7 @@ ParseError resolve_label(char* line, LabelContainer* lc, size_t instr_ptr) {
 	if (err == PARSE_ERR_INVALID_LABEL) return PARSE_OK; // Not a label definition
 	if (err) return err;
 
-	LabelContainerError lerr = label_add(lc, label, label_size, instr_ptr);
+	LabelContainerError lerr = label_container_add(lc, label, label_size, instr_ptr);
 	if (lerr) {
 		$err("[resolve_label] Error in label container, code %d", lerr);
 		return PARSE_ERR_CONTAINER;
@@ -355,7 +354,7 @@ static ParseError read_param(const char** strp, LabelContainer* lc, bool lines_r
 	assert(ins != NULL);
 
 	TokenType type;
-	int32_t param = 67;
+	int32_t param = 0;
 
 	ParseError err = get_token(strp, lc, lines_resolved, &type, &param);
 	if (err) return err;
@@ -503,7 +502,7 @@ ParseError compile_line(const char** linep, size_t line_number, CodeContainer* c
 		return PARSE_ERR_CONTAINER;
 	}
 
-	print_parsed_line(line_number, ins);
+	// print_parsed_line(line_number, ins);
 
 	return PARSE_OK;
 }

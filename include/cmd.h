@@ -47,11 +47,17 @@ typedef enum {
 	// Timer
 	OP_CLOCK,
 
+	// Video output
+	OP_STGGETRES,
+	OP_STGGETFMT,
+	OP_STGSETFMT,
+	OP_STGUPD,
+
 	// Stop execution
 	OP_HALT
 } Operation;
 
-#define OPERATIONS_COUNT 29
+#define OPERATIONS_COUNT 33
 
 typedef enum {
 	PARAM_TYPE_NONE = 0,

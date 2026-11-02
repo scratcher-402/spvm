@@ -13,7 +13,9 @@ typedef struct {
 } CompileConfig;
 
 static int read_and_compile_code(const char* file_path, CodeContainer* cc, LabelContainer* lc) {
+	assert(file_path != NULL);
 	assert(cc != NULL);
+	assert(lc != NULL);
 	
 	size_t line_length = 0;
 	ParseError err = PARSE_OK;
@@ -132,8 +134,8 @@ static int parse_args(int argc, const char** argv, CompileConfig* config) {
 			$debug("Output file path set to %s.", config->output_path);
 		} else if (strcmp(arg, "-h") == 0 || strcmp(arg, "--help") == 0) {
 			fprintf(stderr, "spvm assembler\n"
-			"Usage: %s <-i input_file> <-o output_file>\n"
-			"If input or output file path is not set, then stdin or stdout are used.\n", argv[0]);
+			"Usage: %s [-i input_file] <-o output_file>\n"
+			"If output file path is not set, then stdin or stdout are used.\n", argv[0]);
 			exit(0);
 		} else {
 			$fatal("Invalid argument: \"%s\"", arg);
@@ -141,11 +143,17 @@ static int parse_args(int argc, const char** argv, CompileConfig* config) {
 		}
 	}
 
+	if (config->input_path == NULL) {
+		$fatal("Input file path not set");
+		return 1;
+	}
+
 	return 0;
 }
 
+// FIXME: correct cleanup
 int main(int argc, const char** argv) {
-	CompileConfig config = {NULL, NULL};
+	CompileConfig config = {};
 
 	int err = parse_args(argc, argv, &config);
 	if (err) return err;

@@ -2,7 +2,7 @@
 #include "../lib/spdebug.h"
 
 CodeContainer code_container_new() {
-	size_t capacity = 32;
+	size_t capacity = MIN_CONTAINER_CAPACITY;
 
 	uint8_t* code = calloc(capacity, sizeof(uint8_t));
 
@@ -210,7 +210,6 @@ static inline int32_t fetch_const(uint8_t* code, size_t code_size, size_t* instr
 	return num;
 }
 
-// TODO: use switch case
 static inline FetchError fetch_param(uint8_t* code, size_t code_size, size_t* instr_ptr, Instruction* ins, unsigned int param_index) {
 	FetchError err = FETCH_OK;
 

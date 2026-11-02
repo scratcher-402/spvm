@@ -28,11 +28,34 @@ static inline Instruction get_vm_instr(VirtualMachine* vm) {
 	return vm->curr_instr;
 }
 
+static uint8_t* get_memory_by_addr(VirtualMachine* vm, int32_t addr, int32_t bytes_required) {
+	if (addr < 0) {
+		$err("[get_memory_by_addr] Can't access negative address: %d", addr);
+		return NULL;
+	}
+	if (addr >= VIDEO_MEMORY_OFFSET) {
+		if (addr + bytes_required > VIDEO_MEMORY_OFFSET + vm->video->video_memory_size) {
+			$err("[get_memory_by_addr] Can't access address outside RAM/VRAM: %d", addr);
+			return NULL;
+		}
+		return &vm->video->video_memory[addr - VIDEO_MEMORY_OFFSET];
+	} else {
+		if (addr + bytes_required > vm->memory_size) {
+			$err("[get_memory_by_addr] Can't access address outside RAM/VRAM: %d", addr);
+			return NULL;
+		}
+		return &vm->memory[addr];
+	}
+}
+
 static RuntimeError vm_get_param_value(VirtualMachine* vm, ParamType type, int32_t mark, int32_t* value) {
 	switch (type) {
 		case PARAM_TYPE_REGISTER:
 			uint8_t reg = mark;
-			if (reg < 0 || reg >= REGISTERS_COUNT) return RUNTIME_ERR_INVALID_REGISTER;
+			if (reg < 0 || reg >= REGISTERS_COUNT) {
+				$err("[vm_set_value_by_param] Invalid register ID: %" PRId8);
+				return RUNTIME_ERR_INVALID_REGISTER;
+			}
 
 			// Handle stack size register
 			if (reg == REG_RSS) {
@@ -48,12 +71,12 @@ static RuntimeError vm_get_param_value(VirtualMachine* vm, ParamType type, int32
 			break;
 
 		case PARAM_TYPE_CONST_ADDR:
-			if (mark < 0 || mark + sizeof(int32_t) > vm->memory_size) {
-				$err("[vm_get_param_value] Can't read from this memory address");
-				return RUNTIME_ERR_MEMORY_ACCESS;
+			uint8_t* mem = get_memory_by_addr(vm, mark, sizeof(int32_t));
+			if (mem == NULL) {
+				$err("[vm_get_param_value] Invalid address");
 			}
 
-			memcpy(value, &vm->memory[mark], sizeof(int32_t));
+			memcpy(value, mem, sizeof(int32_t));
 			break;
 
 		case PARAM_TYPE_REGISTER_ADDR:
@@ -92,12 +115,12 @@ static RuntimeError vm_set_value_by_param(VirtualMachine* vm, ParamType type, in
 			break;
 
 		case PARAM_TYPE_CONST_ADDR:
-			if (mark < 0 || mark + sizeof(int32_t) > vm->memory_size) {
-				$err("[vm_get_param_value] Can't read from this memory address");
-				return RUNTIME_ERR_MEMORY_ACCESS;
+			uint8_t* mem = get_memory_by_addr(vm, mark, sizeof(int32_t));
+			if (mem == NULL) {
+				$err("[vm_set_value_by_param] Invalid address");
 			}
 
-			memcpy(&vm->memory[mark], &value, sizeof(int32_t));
+			memcpy(mem, &value, sizeof(int32_t));
 			break;
 
 		case PARAM_TYPE_REGISTER_ADDR:
@@ -117,6 +140,7 @@ static RuntimeError vm_set_value_by_param(VirtualMachine* vm, ParamType type, in
 	return RUNTIME_OK;
 }
 
+// FIXME: can't access last addresses'
 static RuntimeError vm_move_data(VirtualMachine* vm, ParamType src_type, int32_t src, ParamType dest_type, int32_t dest, uint8_t size) {
 	assert(size == 1 || size == 2 || size == 4);
 
@@ -385,9 +409,52 @@ static RuntimeError op_ret_handler(VirtualMachine* vm) {
 }
 
 static RuntimeError op_clock_handler(VirtualMachine* vm) {
-	float time_ms = (double)clock() * 1000.0 / CLOCKS_PER_SEC;
+	struct timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	int32_t time_ms = ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 
-	return vm_set_value_by_param(vm, PARAM_BY_INDEX(0), (int32_t)time_ms);
+	return vm_set_value_by_param(vm, PARAM_BY_INDEX(0), time_ms);
+}
+
+static RuntimeError op_stagegetres_handler(VirtualMachine* vm) {
+	RuntimeError err = RUNTIME_OK;
+
+	err = vm_set_value_by_param(vm, PARAM_BY_INDEX(0), vm->video->x_res);
+	if (err) return err;
+
+	err = vm_set_value_by_param(vm, PARAM_BY_INDEX(1), vm->video->y_res);
+	if (err) return err;
+
+	return RUNTIME_OK;
+}
+
+static RuntimeError op_stagegetfmt_handler(VirtualMachine* vm) {
+	return vm_set_value_by_param(vm, PARAM_BY_INDEX(0), vm->video->pix_fmt);
+}
+
+static RuntimeError op_stagesetfmt_handler(VirtualMachine* vm) {
+	int32_t pix_fmt = PIXEL_FMT_RGB24;
+	RuntimeError err = vm_get_param_value(vm, PARAM_BY_INDEX(0), &pix_fmt);
+	if (err) return err;
+
+	if (pix_fmt < 0 || pix_fmt >= VIDEO_PIXEL_FMT_COUNT) {
+		$err("[op_stagefmt_handler] Bad pixel format ID: %d", pix_fmt);
+		return RUNTIME_ERR_VIDEO;
+	}
+
+	vm->video->pix_fmt = pix_fmt;
+
+	return RUNTIME_OK;
+}
+
+static RuntimeError op_stageupd_handler(VirtualMachine* vm) {
+	VideoError err = video_update_stage(vm->video);
+	if (err) {
+		$err("[op_stageupd_handler] Error in video output, code %d", err);
+		return RUNTIME_ERR_VIDEO;
+	}
+
+	return RUNTIME_OK;
 }
 
 static RuntimeError op_halt_handler(VirtualMachine* vm) {
@@ -432,6 +499,11 @@ static const OperationFunc_t operation_funcs[OPERATIONS_COUNT] = {
 
 	op_clock_handler,
 
+	op_stagegetres_handler,
+	op_stagegetfmt_handler,
+	op_stagesetfmt_handler,
+	op_stageupd_handler,
+
 	op_halt_handler,
 };
 
@@ -439,7 +511,7 @@ static RuntimeError exec_instruction(VirtualMachine* vm) {
 	assert(vm != NULL);
 	assert(vm->is_running);
 
-	if (vm->instr_ptr >= vm->memory_size) {
+	if (vm->instr_ptr + PROTECTED_MEMBLOCK_SIZE > vm->memory_size) {
 		$xdi(*vm);
 		vm_halt(vm);
 		$err("[exec_instruction] Instruction pointer is outside the VM memory");
@@ -469,7 +541,10 @@ static RuntimeError exec_instruction(VirtualMachine* vm) {
 	return RUNTIME_OK;
 }
 
-void vm_new(VirtualMachine** vmptr) {
+int vm_new(VirtualMachine** vmptr, const VMConfig* config) {
+	assert(vmptr != NULL);
+	assert(config != NULL);
+
 	// Create stack
 	Stack* stk = NULL;
 	stack_new(&stk, MIN_STACK_SIZE, MAX_STACK_SIZE);
@@ -478,20 +553,46 @@ void vm_new(VirtualMachine** vmptr) {
 	Stack* ret_stk = NULL;
 	stack_new(&ret_stk, MIN_STACK_SIZE, MAX_STACK_SIZE);
 
+	// Create video output
+	VideoOutput* video = NULL;
+	video_init(&video, config->x_res, config->y_res);
+
+	size_t memory_size = config->memory_size;
+	if (memory_size == 0) memory_size = DEFAULT_MEMORY_SIZE;
+	if (memory_size < DEFAULT_MEMORY_SIZE) {
+		$warn("[vm_new] Provided memory size is less than minimum size. Default size (16 KiB) will be used.");
+		memory_size = DEFAULT_MEMORY_SIZE;
+	}
+	if (memory_size > VIDEO_MEMORY_OFFSET) {
+		$err("[vm_new] Provided memory size is larger than maximum value (2 Gb).");
+		return 1;
+	}
+
 	// Create virtual memory
-	uint8_t* memory = calloc(DEFAULT_MEMORY_SIZE, sizeof(uint8_t));
+	uint8_t* memory = calloc(memory_size, sizeof(uint8_t));
+	if (!memory) {
+		$err("[vm_new] Can't allocate virtual memory");
+		return 2;
+	}
 
 	// Create VM
 	VirtualMachine* vm = calloc(1, sizeof(VirtualMachine));
+	if (!vm) {
+		$err("[vm_new] Can't allocate memory for VM structure");
+		return 2;
+	}
 
 	vm->stk = stk;
 	vm->ret_stk = ret_stk;
+	vm->video = video;
 	vm->is_running = false;
 
 	vm->memory = memory;
-	vm->memory_size = DEFAULT_MEMORY_SIZE;
+	vm->memory_size = memory_size;
 
 	*vmptr = vm;
+
+	return 0;
 }
 
 int vm_load_code(VirtualMachine* vm, uint8_t* code, size_t code_size) {
@@ -542,6 +643,7 @@ void vm_free(VirtualMachine** vmptr) {
 	
 	stack_free(&vm->stk);
 	stack_free(&vm->ret_stk);
+	video_free(&vm->video);
 
 	free(vm->memory);
 

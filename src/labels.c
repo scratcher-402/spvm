@@ -37,7 +37,9 @@ static LabelContainerError lc_realloc(LabelContainer* lc) {
     return LABEL_OK;
 }
 
-LabelContainerError label_add(LabelContainer* lc, char* label, size_t label_size, int32_t addr) {
+// FIXME: check keywords
+// FIXME: remove strdup
+LabelContainerError label_container_add(LabelContainer* lc, char* label, size_t label_size, int32_t addr) {
     assert(lc != NULL);
     assert(label != NULL);
 
@@ -66,7 +68,7 @@ LabelContainerError label_add(LabelContainer* lc, char* label, size_t label_size
     return LABEL_OK;
 }
 
-LabelContainerError label_get(LabelContainer* lc, const char* label, size_t label_size, int32_t* addr) {
+LabelContainerError label_container_get(LabelContainer* lc, const char* label, size_t label_size, int32_t* addr) {
     assert(lc != NULL);
     assert(label != NULL);
     assert(addr != NULL);
