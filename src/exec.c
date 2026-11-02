@@ -140,7 +140,7 @@ static RuntimeError vm_set_value_by_param(VirtualMachine* vm, ParamType type, in
 	return RUNTIME_OK;
 }
 
-// FIXME: can't access last addresses'
+// FIXME: can't access last unaligned addresses'
 static RuntimeError vm_move_data(VirtualMachine* vm, ParamType src_type, int32_t src, ParamType dest_type, int32_t dest, uint8_t size) {
 	assert(size == 1 || size == 2 || size == 4);
 
@@ -560,7 +560,7 @@ int vm_new(VirtualMachine** vmptr, const VMConfig* config) {
 	size_t memory_size = config->memory_size;
 	if (memory_size == 0) memory_size = DEFAULT_MEMORY_SIZE;
 	if (memory_size < DEFAULT_MEMORY_SIZE) {
-		$warn("[vm_new] Provided memory size is less than minimum size. Default size (16 KiB) will be used.");
+		$warn("[vm_new] Provided memory size is less than minimum size. Default size (%d) will be used.", DEFAULT_MEMORY_SIZE);
 		memory_size = DEFAULT_MEMORY_SIZE;
 	}
 	if (memory_size > VIDEO_MEMORY_OFFSET) {

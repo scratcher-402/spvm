@@ -31,11 +31,13 @@ typedef enum {
 	PARSE_ERR_LABEL_NOT_FOUND,
 	PARSE_ERR_NOT_CONST_ADDR,
 	PARSE_ERR_NOT_REGISTER_ADDR,
+	PARSE_ERR_NOT_A_DATA_LINE,
+	PARSE_ERR_INVALID_SYNTAX,
 } ParseError;
 
 Instruction parse_instruction(const char** strp, LabelContainer* lc, bool labels_resolved, bool one_instr, ParseError* err);
 void print_parsed_line(unsigned int line, Instruction ins);
 void print_parse_error(ParseError err, const char* str_begin, const char* str_pos);
-
+ParseError compile_data(const char** strp, CodeContainer* cc, LabelContainer* lc, bool do_write, size_t* instr_ptr);
 ParseError resolve_label(char* line, LabelContainer* lc, size_t instr_ptr);
 ParseError compile_line(const char** linep, size_t line_number, CodeContainer* cc, LabelContainer* lc, bool labels_resolved);

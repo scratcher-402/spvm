@@ -19,11 +19,15 @@ static int read_and_compile_code(const char* file_path, CodeContainer* cc, Label
 	
 	size_t line_length = 0;
 	ParseError err = PARSE_OK;
+	int ret = 0;
 
 	FileLines file_lines;
 
 	int ferr = file_lines_read(file_path, &file_lines);
-	if (ferr) return ferr;
+	if (ferr) {
+		ret = ferr;
+		goto cleanup;
+	}
 
 	// Resolve labels
 	size_t instr_ptr = 0;
@@ -36,9 +40,18 @@ static int read_and_compile_code(const char* file_path, CodeContainer* cc, Label
 		Instruction ins = parse_instruction(&line_copy, lc, false, true, &err);
 		if (err == PARSE_OK) {
 			instr_ptr += get_instr_size(ins);
-		} else if (err != PARSE_ERR_NOT_AN_INSTRUCTION) {
+		} else if (err == PARSE_ERR_NOT_AN_INSTRUCTION) {
+			line_copy = line;
+			err = compile_data(&line_copy, cc, lc, false, &instr_ptr);
+			if (err && err != PARSE_ERR_NOT_A_DATA_LINE) {
+				print_parse_error(err, line, line_copy);
+				ret = 1;
+				goto cleanup;
+			}
+		} else {
 			print_parse_error(err, line, line_copy);
-			return 1;
+			ret = 1;
+			goto cleanup;
 		}
 	}
 
@@ -50,22 +63,27 @@ static int read_and_compile_code(const char* file_path, CodeContainer* cc, Label
 		err = compile_line(&line_copy, line_number, cc, lc, true);
 		if (err) {
 			print_parse_error(err, line, line_copy);
-			return 1;
+			ret = 1;
+			goto cleanup;
 		}
 	}
 
 	if ($errno) {
 		$fatal("Error while reading from input file.");
-		return debug_saved_errno;
+		ret = debug_saved_errno;
+		goto cleanup;
 	}
+
+cleanup:
 
 	file_lines_free(&file_lines);
 
-	return 0;
+	return ret;
 }
 
 static int write_bin_code_to_file(const char* out_path, CodeContainer* cc) {
 	assert(cc != NULL);
+	int ret = 0;
 
 	FILE* file;
 	if (out_path) {
@@ -85,7 +103,8 @@ static int write_bin_code_to_file(const char* out_path, CodeContainer* cc) {
 	if (elements_written != 1) {
 		$errno;
 		$fatal("Error while writing header to output file");
-		return debug_saved_errno;
+		ret = debug_saved_errno;
+		goto cleanup;
 	}
 
 	// Write code
@@ -93,14 +112,17 @@ static int write_bin_code_to_file(const char* out_path, CodeContainer* cc) {
 	if (elements_written != cc->size) {
 		$errno;
 		$fatal("Error while writing program code to output file");
-		return debug_saved_errno;
+		ret = debug_saved_errno;
+		goto cleanup;
 	}
+
+cleanup:
 
 	if (out_path) {
 		fclose(file);
 	}
 
-	return 0;
+	return ret;
 }
 
 static int parse_args(int argc, const char** argv, CompileConfig* config) {
@@ -151,9 +173,9 @@ static int parse_args(int argc, const char** argv, CompileConfig* config) {
 	return 0;
 }
 
-// FIXME: correct cleanup
 int main(int argc, const char** argv) {
 	CompileConfig config = {};
+	int ret = 0;
 
 	int err = parse_args(argc, argv, &config);
 	if (err) return err;
@@ -162,15 +184,23 @@ int main(int argc, const char** argv) {
 	LabelContainer lc = label_container_new();
 
 	err = read_and_compile_code(config.input_path, &cc, &lc);
-	if (err) return err;
+	if (err) {
+		ret = err;
+		goto exit;
+	}
 
 	$debug("code compiled, writing");
 
 	err = write_bin_code_to_file(config.output_path, &cc);
-	if (err) return err;
+	if (err) {
+		ret = err;
+		goto exit;
+	}
 
+
+exit:
 	code_container_free(cc);
 	label_container_free(lc);
 
-	return 0;
+	return ret;
 }

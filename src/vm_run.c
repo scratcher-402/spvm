@@ -92,6 +92,7 @@ static int parse_args(int argc, const char** argv, VMConfig* config, const char*
 int main(int argc, const char** argv) {
 	const char* file_path = NULL;
 	VMConfig config = {};
+	int ret = 0;
 
 	int err = parse_args(argc, argv, &config, &file_path);
 	if (err) return err;
@@ -111,40 +112,50 @@ int main(int argc, const char** argv) {
 	fread(&header, sizeof(header), 1, file);
 	if ($errno) {
 		$fatal("Error while reading header from file.");
-		return debug_saved_errno;
+		ret = debug_saved_errno;
+		goto exit;
 	}
 
 	int error = bf_check_header(&header);
 	if (error) {
 		$fatal("Bad executable file header");
-		return error;
+		ret = error;
+		goto exit;
 	}
 	
 	CodeContainer cc = code_container_new();
 
 	code_read_from_file(&cc, file);
 
-	if (file_path) fclose(file);
-
 	// Check code size
 	if (cc.size != header.code_size) {
 		$fatal("Incorrect code size. Code size in header: %zu, code size in file: %u.", cc.size, header.code_size);
-		return -1;
+		ret = -1;
+		goto exit;
 	}
 
 	// Run the code
 	VirtualMachine* vm = NULL;
 	err = vm_new(&vm, &config);
-	if (err) return err;
+	if (err) {
+		ret = err;
+		goto exit;
+	}
 
 	err = vm_load_code(vm, cc.code, cc.size);
-	if (err) return err;
+	if (err) {
+		ret = err;
+		goto exit;
+	}
 
 	RuntimeError rerr = vm_run(vm);
 	if (rerr) $err("Error while running VM: %s", runtime_error_messages[err]);
 
+exit:
+
 	vm_free(&vm);
 	code_container_free(cc);
+	if (file_path) fclose(file);
 
-	return 0;
+	return ret;
 }

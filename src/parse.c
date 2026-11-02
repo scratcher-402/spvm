@@ -3,6 +3,7 @@
 #include <ctype.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <inttypes.h>
 #include <string.h>
 #include <stdlib.h>
 #include <limits.h>
@@ -29,6 +30,8 @@ const char* parse_error_messages[] = {
 	"Label not found",
 	"Not a constant address",
 	"Not an address from register",
+	"Not a data line",
+	"invalid syntax",
 };
 
 #define not_line_end(c) ((c) != '\0' && (c) != '#')
@@ -111,7 +114,7 @@ static int32_t get_const(const char** strp, ParseError* err) {
 	const char* backup = *strp;
 	*strp = end;
 
-	if (isspace(*end) || *end == '\0' || *end == ']') {
+	if (isspace(*end) || *end == '\0' || *end == ']' || *end == '}') {
 		if (param < INT32_MIN || param > INT32_MAX) {
 			*err = PARSE_ERR_INVALID_PARAM;
 			return 0;
@@ -479,30 +482,212 @@ Instruction parse_instruction(const char** strp, LabelContainer* lc, bool labels
 	return instr;
 }
 
+// TODO: split into functions
+ParseError compile_data(const char** strp, CodeContainer* cc, LabelContainer* lc, bool do_write, size_t* instr_ptr) {
+	assert(strp != NULL);
+	assert(*strp != NULL);
+	assert(cc != NULL);
+
+	ParseError err = PARSE_OK;
+
+	string_seek(strp);
+
+	const char* label_end_pos = *strp;
+	while (not_line_end(*label_end_pos) && (*label_end_pos != '=')) label_end_pos += 1;
+	size_t label_size = label_end_pos - *strp;
+
+	if (*label_end_pos != '=') {
+		return PARSE_ERR_NOT_A_DATA_LINE;
+	}
+
+	if (!do_write) {
+		assert(instr_ptr != NULL);
+		int label_err = label_container_add(lc, (char*)*strp, label_size, *instr_ptr);
+		if (label_err) {
+			$err("[compile_data] Error adding label to container, code %d", label_err);
+			return PARSE_ERR_CONTAINER;
+		}
+		$debug("[compile_data] Resolved data label %.*s -> %zu", label_size, *strp, *instr_ptr);
+	}
+
+	*strp = label_end_pos + 1;
+	string_seek(strp);
+	if (!not_line_end(**strp)) {
+		$err("[compile_data] Unexpected end of line data");
+		return PARSE_ERR_UNEXPECTED_EOL;
+	}
+
+	const char* dtype_end_pos = *strp;
+	while (not_line_end(*dtype_end_pos) && (*dtype_end_pos != '[') && !isspace(*dtype_end_pos)) dtype_end_pos++;
+	size_t dtype_length = dtype_end_pos - *strp;
+
+	// only one data type ("int") is supported at the moment
+	if (strncmp(*strp, "int", dtype_length) != 0) {
+		$err("[compile_data] Unknown data type: %.*s", *strp, dtype_length);
+		return PARSE_ERR_INVALID_TOKEN;
+	}
+	*strp += dtype_length;
+
+	if (!not_line_end(**strp)) {
+		$err("[compile_data] Unexpected end of line after data type. Expected space or [size].");
+		return PARSE_ERR_UNEXPECTED_EOL;
+	}
+
+	size_t arr_size = 1;
+	bool is_array = false;
+
+	if (**strp == '[') {
+		*strp += 1;
+
+		int32_t _arr_size = get_const(strp, &err);
+		if (err == PARSE_ERR_NOT_NUMERIC) {
+			$err("[compile_data] Expected numeric size");
+			return PARSE_ERR_INVALID_PARAM;
+		} else if (err) {
+			$err("[compile_data] Error while parsing number");
+			return err;
+		}
+
+		if (_arr_size <= 0) {
+			$err("[compile_data] Invalid size: %" PRId32, _arr_size);
+			return PARSE_ERR_INVALID_PARAM;
+		}
+
+		if (**strp != ']') {
+			$err("[compile_data] [ was never closed");
+			return PARSE_ERR_INVALID_SYNTAX;
+		}
+
+		*strp += 1;
+
+		arr_size = _arr_size;
+		is_array = true;
+	}
+
+	string_seek(strp);
+
+	if (is_array) {
+		if (**strp != '{') {
+			$err("Expected { for array initialization");
+			return PARSE_ERR_INVALID_SYNTAX;
+		}
+
+		*strp += 1;
+
+		string_seek(strp);
+
+		size_t elements_read = 0;
+
+		while (**strp != '}') {
+			if (elements_read >= arr_size) {
+				$err("[compile_data] Found more array elements than expected");
+				return PARSE_ERR_INVALID_SYNTAX;
+			}
+
+			int32_t value = get_const(strp, &err);
+			if (err == PARSE_ERR_NOT_NUMERIC) {
+				$err("[compile_data] Expected a number");
+				return PARSE_ERR_INVALID_PARAM;
+			} else if (err) {
+				$err("[compile_data] Error while parsing array element");
+				return err;
+			}
+
+			if (do_write) {
+				int code_err = code_push_data(cc, (uint8_t*)&value, sizeof(int32_t));
+				if (code_err) {
+					$err("[compile_data] Error while writing array element, code %d", code_err);
+					return PARSE_ERR_CONTAINER;
+				}
+			}
+
+			elements_read += 1;
+
+			string_seek(strp);
+		}
+
+		int32_t zero = 0;
+
+		if (do_write) {
+			for (size_t elem = elements_read; elem < arr_size; elem++) {
+				int code_err = code_push_data(cc, (uint8_t*)&zero, sizeof(int32_t));
+				if (code_err) {
+					$err("[compile_data] Error while writing array element, code %d", code_err);
+					return PARSE_ERR_CONTAINER;
+				}
+			}
+		}
+
+		if (**strp != '}') {
+			$err("Expected } to close array");
+			return PARSE_ERR_INVALID_SYNTAX;
+		}
+
+		*strp += 1;
+	} else {
+		int32_t value = get_const(strp, &err);
+		if (err == PARSE_ERR_NOT_NUMERIC) {
+			$err("[compile_data] Expected a number");
+			return PARSE_ERR_INVALID_PARAM;
+		} else if (err) {
+			$err("[compile_data] Error while parsing data value");
+			return err;
+		}
+
+		if (do_write) {
+			int code_err = code_push_data(cc, (uint8_t*)&value, sizeof(int32_t));
+			if (code_err) {
+				$err("[compile_data] Error while writing data value, code %d", code_err);
+				return PARSE_ERR_CONTAINER;
+			}
+		}
+	}
+
+	string_seek(strp);
+
+	if (not_line_end(**strp)) {
+		$err("[compile_data] Unexpected extra symbols found at the end of line");
+		return PARSE_ERR_EXTRA_SYMBOLS;
+	}
+
+	if (instr_ptr) *instr_ptr += arr_size * sizeof(int32_t);
+
+	return PARSE_OK;
+}
+
 ParseError compile_line(const char** linep, size_t line_number, CodeContainer* cc, LabelContainer* lc, bool labels_resolved) {
 	ParseError err;
 
-	Instruction ins = parse_instruction(linep, lc, labels_resolved, true, &err);
-	if (err == PARSE_ERR_NOT_AN_INSTRUCTION) {
-		string_seek(linep);
-		if (not_line_end(**linep)) {
-			$err("[compile_line] Unrecognised token found on line #%zu", line_number);
-			return PARSE_ERR_INVALID_TOKEN;
-		}
-
-		// else - empty string
-		return PARSE_OK;
-	} else if (err) {
+	err = compile_data(linep, cc, lc, true, NULL);
+	if (err && err != PARSE_ERR_NOT_A_DATA_LINE) {
+		$err("[compile_line] Error while parsing data at line #%zu: %s", line_number, parse_error_messages[err]);
 		return err;
 	}
 
-	int status = code_push_instr(cc, ins);
-	if (status != 0) {
-		$err("[compile_line] Error adding instruction to code container. Error code: %d", status);
-		return PARSE_ERR_CONTAINER;
-	}
+	if (err) {
+		Instruction ins = parse_instruction(linep, lc, labels_resolved, true, &err);
+		if (err == PARSE_ERR_NOT_AN_INSTRUCTION) {
+			string_seek(linep);
+			if (not_line_end(**linep)) {
+				$err("[compile_line] Unrecognised token found on line #%zu", line_number);
+				return PARSE_ERR_INVALID_TOKEN;
+			}
 
-	// print_parsed_line(line_number, ins);
+			// else - empty string
+			return PARSE_OK;
+		} else if (err) {
+			$err("[compile_line] Error parsing instruction at line #%zu", line_number);
+			return err;
+		}
+
+		int status = code_push_instr(cc, ins);
+		if (status != 0) {
+			$err("[compile_line] Error adding instruction to code container. Error code: %d", status);
+			return PARSE_ERR_CONTAINER;
+		}
+
+		return PARSE_OK;
+	}
 
 	return PARSE_OK;
 }
