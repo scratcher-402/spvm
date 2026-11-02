@@ -35,6 +35,10 @@ typedef enum {
 	PARSE_ERR_INVALID_SYNTAX,
 } ParseError;
 
+typedef enum {
+	DATA_TYPE_INT = 0,
+} DataType;
+
 Instruction parse_instruction(const char** strp, LabelContainer* lc, bool labels_resolved, bool one_instr, ParseError* err);
 void print_parsed_line(unsigned int line, Instruction ins);
 void print_parse_error(ParseError err, const char* str_begin, const char* str_pos);

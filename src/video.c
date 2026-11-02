@@ -118,7 +118,7 @@ VideoError video_update_stage(VideoOutput* video) {
     assert(video != NULL);
 
     printf("\e[%dF", video->y_res);
-    printf("\e[?2026h");
+    printf("\e[?2026h"); // Enable buffering in terminal
 
     for (uint32_t y = 0; y < video->y_res; y++) {
         for (uint32_t x = 0; x < video->x_res; x++) {
@@ -128,7 +128,7 @@ VideoError video_update_stage(VideoOutput* video) {
         putchar('\n');
     }
 
-    printf("\e[?2026l");
+    printf("\e[?2026l"); // Disable buffering in terminal
 
     return VIDEO_OK;
 }

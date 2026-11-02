@@ -482,14 +482,7 @@ Instruction parse_instruction(const char** strp, LabelContainer* lc, bool labels
 	return instr;
 }
 
-// TODO: split into functions
-ParseError compile_data(const char** strp, CodeContainer* cc, LabelContainer* lc, bool do_write, size_t* instr_ptr) {
-	assert(strp != NULL);
-	assert(*strp != NULL);
-	assert(cc != NULL);
-
-	ParseError err = PARSE_OK;
-
+static ParseError parse_data_label(const char** strp, LabelContainer* lc, bool labels_resolved, size_t* instr_ptr) {
 	string_seek(strp);
 
 	const char* label_end_pos = *strp;
@@ -500,22 +493,99 @@ ParseError compile_data(const char** strp, CodeContainer* cc, LabelContainer* lc
 		return PARSE_ERR_NOT_A_DATA_LINE;
 	}
 
-	if (!do_write) {
+	if (!labels_resolved) {
 		assert(instr_ptr != NULL);
 		int label_err = label_container_add(lc, (char*)*strp, label_size, *instr_ptr);
 		if (label_err) {
-			$err("[compile_data] Error adding label to container, code %d", label_err);
+			$err("[parse_data_label] Error adding label to container, code %d", label_err);
 			return PARSE_ERR_CONTAINER;
 		}
-		$debug("[compile_data] Resolved data label %.*s -> %zu", label_size, *strp, *instr_ptr);
+		$debug("[parse_data_label] Resolved data label %.*s -> %zu", label_size, *strp, *instr_ptr);
 	}
 
 	*strp = label_end_pos + 1;
 	string_seek(strp);
 	if (!not_line_end(**strp)) {
-		$err("[compile_data] Unexpected end of line data");
+		$err("[parse_data_label] Unexpected end of line data");
 		return PARSE_ERR_UNEXPECTED_EOL;
 	}
+
+	return PARSE_OK;
+}
+
+static ParseError parse_data_array(const char** strp, CodeContainer* cc, bool labels_resolved, size_t arr_size) {
+	ParseError err = PARSE_OK;
+
+	if (**strp != '{') {
+		$err("Expected { for array initialization");
+		return PARSE_ERR_INVALID_SYNTAX;
+	}
+
+	*strp += 1;
+
+	string_seek(strp);
+
+	size_t elements_read = 0;
+
+	while (**strp != '}') {
+		if (elements_read >= arr_size) {
+			$err("[compile_data] Found more array elements than expected");
+			return PARSE_ERR_INVALID_SYNTAX;
+		}
+
+		int32_t value = get_const(strp, &err);
+		if (err == PARSE_ERR_NOT_NUMERIC) {
+			$err("[compile_data] Expected a number");
+			return PARSE_ERR_INVALID_PARAM;
+		} else if (err) {
+			$err("[compile_data] Error while parsing array element");
+			return err;
+		}
+
+		if (labels_resolved) {
+			int code_err = code_push_data(cc, (uint8_t*)&value, sizeof(int32_t));
+			if (code_err) {
+				$err("[compile_data] Error while writing array element, code %d", code_err);
+				return PARSE_ERR_CONTAINER;
+			}
+		}
+
+		elements_read += 1;
+
+		string_seek(strp);
+	}
+
+	int32_t zero = 0;
+
+	if (labels_resolved) {
+		for (size_t elem = elements_read; elem < arr_size; elem++) {
+			int code_err = code_push_data(cc, (uint8_t*)&zero, sizeof(int32_t));
+			if (code_err) {
+				$err("[compile_data] Error while writing array element, code %d", code_err);
+				return PARSE_ERR_CONTAINER;
+			}
+		}
+	}
+
+	if (**strp != '}') {
+		$err("Expected } to close array");
+		return PARSE_ERR_INVALID_SYNTAX;
+	}
+
+	*strp += 1;
+
+	return PARSE_OK;
+}
+
+ParseError compile_data(const char** strp, CodeContainer* cc, LabelContainer* lc, bool labels_resolved, size_t* instr_ptr) {
+	assert(strp != NULL);
+	assert(*strp != NULL);
+	assert(cc != NULL);
+
+	ParseError err = PARSE_OK;
+
+	err = parse_data_label(strp, lc, labels_resolved, instr_ptr);
+	if (err) return err;
 
 	const char* dtype_end_pos = *strp;
 	while (not_line_end(*dtype_end_pos) && (*dtype_end_pos != '[') && !isspace(*dtype_end_pos)) dtype_end_pos++;
@@ -567,63 +637,8 @@ ParseError compile_data(const char** strp, CodeContainer* cc, LabelContainer* lc
 	string_seek(strp);
 
 	if (is_array) {
-		if (**strp != '{') {
-			$err("Expected { for array initialization");
-			return PARSE_ERR_INVALID_SYNTAX;
-		}
-
-		*strp += 1;
-
-		string_seek(strp);
-
-		size_t elements_read = 0;
-
-		while (**strp != '}') {
-			if (elements_read >= arr_size) {
-				$err("[compile_data] Found more array elements than expected");
-				return PARSE_ERR_INVALID_SYNTAX;
-			}
-
-			int32_t value = get_const(strp, &err);
-			if (err == PARSE_ERR_NOT_NUMERIC) {
-				$err("[compile_data] Expected a number");
-				return PARSE_ERR_INVALID_PARAM;
-			} else if (err) {
-				$err("[compile_data] Error while parsing array element");
-				return err;
-			}
-
-			if (do_write) {
-				int code_err = code_push_data(cc, (uint8_t*)&value, sizeof(int32_t));
-				if (code_err) {
-					$err("[compile_data] Error while writing array element, code %d", code_err);
-					return PARSE_ERR_CONTAINER;
-				}
-			}
-
-			elements_read += 1;
-
-			string_seek(strp);
-		}
-
-		int32_t zero = 0;
-
-		if (do_write) {
-			for (size_t elem = elements_read; elem < arr_size; elem++) {
-				int code_err = code_push_data(cc, (uint8_t*)&zero, sizeof(int32_t));
-				if (code_err) {
-					$err("[compile_data] Error while writing array element, code %d", code_err);
-					return PARSE_ERR_CONTAINER;
-				}
-			}
-		}
-
-		if (**strp != '}') {
-			$err("Expected } to close array");
-			return PARSE_ERR_INVALID_SYNTAX;
-		}
-
-		*strp += 1;
+		err = parse_data_array(strp, cc, labels_resolved, arr_size);
+		if (err) return err;
 	} else {
 		int32_t value = get_const(strp, &err);
 		if (err == PARSE_ERR_NOT_NUMERIC) {
@@ -634,7 +649,7 @@ ParseError compile_data(const char** strp, CodeContainer* cc, LabelContainer* lc
 			return err;
 		}
 
-		if (do_write) {
+		if (labels_resolved) {
 			int code_err = code_push_data(cc, (uint8_t*)&value, sizeof(int32_t));
 			if (code_err) {
 				$err("[compile_data] Error while writing data value, code %d", code_err);

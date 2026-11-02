@@ -15,6 +15,7 @@ typedef enum {
     LABEL_ERR_ALLOC,
     LABEL_ERR_COPY,
     LABEL_ERR_NOT_FOUND,
+    LABEL_ERR_INVALID,
 } LabelContainerError;
 
 LabelContainer label_container_new();

@@ -1,6 +1,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../include/cmd.h"
 #include "../include/labels.h"
 #include "../lib/spdebug.h"
 
@@ -37,8 +38,8 @@ static LabelContainerError lc_realloc(LabelContainer* lc) {
     return LABEL_OK;
 }
 
-// FIXME: check keywords
 // FIXME: remove strdup
+// не чето не хочу пока
 LabelContainerError label_container_add(LabelContainer* lc, char* label, size_t label_size, int32_t addr) {
     assert(lc != NULL);
     assert(label != NULL);
@@ -56,6 +57,22 @@ LabelContainerError label_container_add(LabelContainer* lc, char* label, size_t 
         $errno;
         $err("[label_add] Couldn't copy label");
         return LABEL_ERR_COPY;
+    }
+
+    // Check if it's a register
+    for (size_t i = 0; i < REGISTERS_COUNT; i++) {
+        if (strcmp(label_copy, register_names[i]) == 0) {
+            $err("[label_add] Label \"%s\" is a register name", label_copy);
+            return LABEL_ERR_INVALID;
+        }
+    }
+
+    // Check if it's an operation name
+    for (size_t i = 0; i < OPERATIONS_COUNT; i++) {
+        if (strcmp(label_copy, op_info[i].name) == 0) {
+            $err("[label_add] Label \"%s\" is an operation name", label_copy);
+            return LABEL_ERR_INVALID;
+        }
     }
 
     assert(lc->labels != NULL);
