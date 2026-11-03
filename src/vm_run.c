@@ -149,7 +149,7 @@ int main(int argc, const char** argv) {
 	}
 
 	RuntimeError rerr = vm_run(vm);
-	if (rerr) $err("Error while running VM: %s", runtime_error_messages[err]);
+	if (rerr) $err("Error while running VM: %s", runtime_error_messages[rerr]);
 
 exit:
 

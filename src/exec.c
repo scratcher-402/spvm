@@ -21,7 +21,9 @@ const char* runtime_error_messages[] = {
 	"Access to invalid register",
 	"Invalid parameter type",
 	"System error",
-	"Can't read or write to a specifieds register"
+	"Can't read or write to a specifieds register",
+	"Error in video output",
+	"Invalid instruction",
 };
 
 static inline Instruction get_vm_instr(VirtualMachine* vm) {
@@ -74,6 +76,7 @@ static RuntimeError vm_get_param_value(VirtualMachine* vm, ParamType type, int32
 			uint8_t* mem = get_memory_by_addr(vm, mark, sizeof(int32_t));
 			if (mem == NULL) {
 				$err("[vm_get_param_value] Invalid address");
+				return RUNTIME_ERR_MEMORY_ACCESS;
 			}
 
 			memcpy(value, mem, sizeof(int32_t));
@@ -118,6 +121,7 @@ static RuntimeError vm_set_value_by_param(VirtualMachine* vm, ParamType type, in
 			uint8_t* mem = get_memory_by_addr(vm, mark, sizeof(int32_t));
 			if (mem == NULL) {
 				$err("[vm_set_value_by_param] Invalid address");
+				return RUNTIME_ERR_MEMORY_ACCESS;
 			}
 
 			memcpy(mem, &value, sizeof(int32_t));
@@ -525,7 +529,10 @@ static RuntimeError exec_instruction(VirtualMachine* vm) {
 		$err("[exec_instruction] Unknown opcode");
 		return RUNTIME_ERR_UNKNOWN_OPCODE;
 	}
-	assert(!ferr);
+	if (ferr) {
+		$err("[exec_instruction] Error while parsing instruction");
+		return RUNTIME_ERROR_INVALID_INSTRUCTION;
+	}
 	
 	vm->curr_instr = instr;
 	Operation op = instr.op;

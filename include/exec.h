@@ -41,6 +41,7 @@ typedef enum {
 	RUNTIME_ERR_SYSTEM,
 	RUNTIME_ERR_REGISTER_ACCESS,
 	RUNTIME_ERR_VIDEO,
+	RUNTIME_ERROR_INVALID_INSTRUCTION,
 } RuntimeError;
 
 extern const char* runtime_error_messages[];
