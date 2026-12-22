@@ -3,8 +3,8 @@
 
 typedef enum {
     PIXEL_FMT_GRAY8 = 0,
-    PIXEL_FMT_COLOR8,
-    PIXEL_FMT_RGB24,
+    PIXEL_FMT_COLOR8 = 1,
+    PIXEL_FMT_RGB24 = 2,
 } PixelFormat;
 
 #define VIDEO_PIXEL_FMT_COUNT 3

@@ -4,3 +4,4 @@ obj
 examples_bin
 *.kate-swp
 bad_apple
+ccache
