@@ -35,7 +35,14 @@ static int read_and_compile_code(const char* file_path, CodeContainer* cc, Label
 		char* line = file_lines.lines[line_number];
 		const char* line_copy = line;
 
+		// FIXME: duplicate check + error check
+		// TODO: improve logging
 		err = resolve_label(line, lc, instr_ptr);
+		if (err) {
+			print_parse_error(err, line, line);
+			ret = 1;
+			goto cleanup;
+		}
 
 		Instruction ins = parse_instruction(&line_copy, lc, false, true, &err);
 		if (err == PARSE_OK) {

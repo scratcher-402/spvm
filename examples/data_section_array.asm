@@ -1,3 +1,5 @@
+# Prints a pre-initialized array from RAM.
+
 mov rzv 0
 mov rg1 array_size
 mov rg1 [rg1]

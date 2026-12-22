@@ -1,3 +1,5 @@
+# Counts Nth Fibonacci number.
+
 inp rg1
 
 cmp rg1 1

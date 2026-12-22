@@ -1,3 +1,5 @@
+# Example from lecture
+
 mov rg1 20
 mov rg2 30
 add rg1 rg2

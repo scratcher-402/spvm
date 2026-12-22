@@ -1,3 +1,5 @@
+# Demonstrates difference between `movc`, `movs` and `mov` instructions.
+
 mov rzv 0
 mov rg1 65793
 

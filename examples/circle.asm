@@ -1,3 +1,5 @@
+# Draws a circle on the screen.
+
 stagegetres rg2 rg3
 out rg2
 out rg3

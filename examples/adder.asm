@@ -1,3 +1,5 @@
+# Calculates sum of two numbers.
+
 # Input two numbers
 inp rg1 # First
 inp rg2 # Second

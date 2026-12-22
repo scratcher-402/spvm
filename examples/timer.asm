@@ -1,3 +1,5 @@
+# Implements sleep function
+
 inp rg1
 mov rf1 rg1
 call sleep

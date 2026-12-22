@@ -1,3 +1,5 @@
+# Divides for zero. (for VM testing)
+
 push 10
 push 0
 

@@ -1,3 +1,5 @@
+# Operations with an array in memory
+
 mov rg1 6700 # Array base address
 
 inp rg2 # Array size

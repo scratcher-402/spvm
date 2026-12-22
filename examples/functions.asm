@@ -1,3 +1,5 @@
+# Demonstrates function calls.
+
 inp rg1
 
 mov rf1 rg1

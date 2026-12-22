@@ -1,3 +1,5 @@
+# Reverse an integer array using stack.
+
 inp rg1 # Numbers count
 
 cmp rg1 0

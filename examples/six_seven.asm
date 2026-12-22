@@ -1,3 +1,5 @@
+# Performs arithmetic operations to print 67.
+
 mov rg1 6
 mov rg2 10
 mul rg1 rg2
