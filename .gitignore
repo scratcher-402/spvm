@@ -1,6 +1,7 @@
-lib/stack.h
 bin
 obj
 examples_bin
 *.kate-swp
 ccache
+lib/spdebug2/spdebug.h
+lib/spstack/lib/spdebug2/spdebug.h

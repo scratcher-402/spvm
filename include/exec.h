@@ -3,10 +3,6 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-// Set up stack library
-#define Stack_element_t int32_t
-#define SP_STACK_ALWAYS_VALIDATE
-#define STACK_ELEMENT_DEFAULT_VALUE 0
 #include "cmd.h"
 #include "video.h"
 #include "../lib/stack.h"

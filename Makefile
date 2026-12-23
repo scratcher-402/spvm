@@ -18,7 +18,7 @@ OBJS = $(patsubst src/%.c, obj/%.o, $(SRCS))
 LIB_SRCS = $(addprefix lib/, spdebug.c)
 LIB_OBJS = $(patsubst lib/%.c, obj/%.o, $(LIB_SRCS))
 
-.PHONY: all clean
+.PHONY: all clean prepare_libs
 
 all: $(TARGETS)
 
